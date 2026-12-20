@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather Quant · Demonstração fictícia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#010810;--bg1:#020d1c;--bg2:#040f20;
+  --cyan:#00d4ff;--green:#00ff88;--red:#ff2d55;--amber:#ffb800;--purple:#c77dff;
+  --text:#b8d4f0;--muted:#2a4a6a;--border:rgba(0,180,255,0.1);
+  --card:rgba(4,14,28,0.92);
+  --mono:'JetBrains Mono',monospace;--display:'Orbitron',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;overflow-x:hidden}
+::-webkit-scrollbar{width:3px;height:3px}::-webkit-scrollbar-thumb{background:rgba(0,180,255,0.25)}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='104'%3E%3Cpath d='M30 68L2 52V20L30 4l28 16v32zm0 0L60 52M2 52l28 16' fill='none' stroke='rgba(0,180,255,0.035)' stroke-width='1'/%3E%3C/svg%3E");opacity:.7}
+body::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.18;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 4px),
+    linear-gradient(115deg,rgba(0,212,255,.05),transparent 28%,rgba(0,255,136,.035) 55%,rgba(255,184,0,.035));
+  mix-blend-mode:screen}
+.wrapper{position:relative;z-index:1;max-width:1800px;margin:0 auto;padding:14px 16px}
+.ticker{overflow:hidden;height:26px;display:flex;align-items:center;background:rgba(0,180,255,0.02);border-bottom:1px solid var(--border);margin-bottom:0}
+.ticker-inner{display:flex;gap:48px;animation:ticker 50s linear infinite;white-space:nowrap;padding:0 20px;font-size:10px;color:var(--muted)}
+@keyframes ticker{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.tw{color:var(--green)}.tl{color:var(--red)}.to{color:var(--amber)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 0 14px;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap}
+.logo{font-family:var(--display);font-size:17px;font-weight:900;letter-spacing:2px;color:#fff;text-shadow:0 0 40px rgba(0,212,255,0.5);white-space:nowrap}
+.logo em{color:var(--cyan);font-style:normal}
+.hdr-r{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.spill{display:flex;align-items:center;gap:5px;background:rgba(0,255,136,0.05);border:1px solid rgba(0,255,136,0.12);border-radius:20px;padding:3px 10px;font-size:10px;color:var(--green);font-family:var(--display);letter-spacing:.1em}
+.sdot{width:5px;height:5px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.ts{color:var(--muted);font-size:10px;display:none}
+@media(min-width:600px){.ts{display:inline}}
+.rbtn2{background:transparent;border:1px solid var(--border);color:var(--muted);padding:4px 12px;border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:10px;transition:.2s}
+.rbtn2:hover{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 12px rgba(0,212,255,0.2)}
+.wbar{background:rgba(255,184,0,.06);border-bottom:1px solid rgba(255,184,0,.15);padding:5px 16px;font-size:10px;color:var(--amber);display:none}
+.cmd{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:12px 0}
+@media(min-width:760px){.cmd{grid-template-columns:1.35fr repeat(3,minmax(145px,.55fr))}}
+.cmd-main,.cmd-cell{position:relative;overflow:hidden;border:1px solid rgba(0,212,255,.13);border-radius:7px;background:linear-gradient(135deg,rgba(0,212,255,.075),rgba(4,14,28,.88) 42%,rgba(0,255,136,.035));box-shadow:0 0 24px rgba(0,212,255,.055),inset 0 0 18px rgba(0,212,255,.025)}
+.cmd-main{min-height:94px;padding:14px 16px}
+.cmd-main::before,.cmd-cell::before{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);transform:translateX(-120%);animation:sweep 8s ease-in-out infinite}
+@keyframes sweep{0%,45%,100%{transform:translateX(-120%)}65%{transform:translateX(120%)}}
+.cmd-title{font-family:var(--display);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
+.cmd-readout{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.cmd-value{font-family:var(--display);font-size:30px;font-weight:900;line-height:1;color:#fff;text-shadow:0 0 18px rgba(0,212,255,.35)}
+.cmd-sub{color:var(--muted);font-size:10px;line-height:1.5;max-width:650px}
+.cmd-strip{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--cyan),var(--green),var(--amber),var(--purple));opacity:.7}
+.cmd-cell{padding:12px;min-height:94px;display:flex;flex-direction:column;justify-content:space-between}
+.cmd-k{font-family:var(--display);font-size:8px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.cmd-v{font-family:var(--display);font-size:18px;font-weight:800;color:#fff;line-height:1.15;word-break:break-word}
+.cmd-note{font-size:9px;color:var(--muted)}
+.cmd-ok{color:var(--green)}.cmd-warn{color:var(--amber)}.cmd-bad{color:var(--red)}.cmd-cyan{color:var(--cyan)}
+.ibar{display:flex;gap:12px;padding:8px 12px;background:rgba(0,212,255,.02);border:1px solid var(--border);border-radius:6px;margin:12px 0;flex-wrap:wrap;align-items:center}
+.ii{font-size:10px;color:var(--muted)}.ii strong{color:var(--text)}
+.idiv{width:1px;height:12px;background:var(--border);display:none}
+@media(min-width:600px){.idiv{display:block}}
+.krow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+@media(min-width:600px){.krow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1000px){.krow{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.kpi{background:linear-gradient(180deg,rgba(7,22,40,.96),rgba(3,10,22,.92));border:1px solid var(--border);border-radius:7px;padding:12px 14px;position:relative;overflow:hidden;transition:.25s;cursor:default}
+.kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--acc,var(--cyan)),transparent)}
+.kpi::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,212,255,.025) 0%,transparent 60%);pointer-events:none}
+.kpi:hover{border-color:rgba(0,212,255,.2);transform:translateY(-2px);box-shadow:0 0 20px rgba(0,212,255,.1)}
+.kl{font-family:var(--display);font-size:8px;text-transform:uppercase;letter-spacing:.18em;color:var(--muted);margin-bottom:8px}
+.kv{font-family:var(--display);font-size:20px;font-weight:900;color:#fff;line-height:1}
+.ks{font-size:9px;color:var(--muted);margin-top:5px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media(min-width:900px){.hero{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.card{background:linear-gradient(180deg,rgba(7,20,38,.94),rgba(3,10,22,.92));border:1px solid var(--border);border-radius:7px;padding:15px;position:relative;overflow:hidden;min-width:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
+.card::before{content:'';position:absolute;top:0;left:-120%;width:50%;height:1px;background:linear-gradient(90deg,transparent,var(--cyan),transparent);animation:scan 5s ease-in-out infinite;opacity:.3}
+@keyframes scan{0%,100%{left:-120%}55%{left:220%}}
+.ct{font-family:var(--display);font-size:8px;text-transform:uppercase;letter-spacing:.2em;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ct::before{content:'';width:2px;height:10px;background:var(--cyan);border-radius:1px;box-shadow:0 0 5px var(--cyan);flex-shrink:0}
+@media(min-width:900px){#gwrap{height:370px}}
+.gtip{position:absolute;background:rgba(1,10,24,.97);border:1px solid rgba(0,212,255,.4);border-radius:5px;padding:9px 13px;font-size:10px;pointer-events:none;display:none;z-index:10;min-width:140px;box-shadow:0 0 16px rgba(0,212,255,.2)}
+.gtip strong{color:var(--cyan);display:block;margin-bottom:5px;font-size:11px;font-family:var(--display);letter-spacing:.05em}
+.gs{display:flex;justify-content:space-between;gap:14px;font-size:10px;margin-top:1px}
+.gs span:first-child{color:var(--muted)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media(min-width:700px){.g2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.g3{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media(min-width:700px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1100px){.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.g32{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+@media(min-width:900px){.g32{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+.fbar{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:9px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fl{font-family:var(--display);font-size:8px;text-transform:uppercase;letter-spacing:.18em;color:var(--muted)}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{background:rgba(0,180,255,.03);border:1px solid var(--border);border-radius:14px;padding:2px 9px;font-size:10px;cursor:pointer;transition:.2s;color:var(--muted)}
+.chip:hover,.chip.on{background:rgba(0,212,255,.08);border-color:rgba(0,212,255,.3);color:var(--cyan)}
+.rbt{background:transparent;border:1px solid var(--border);border-radius:3px;padding:2px 9px;font-family:var(--mono);font-size:10px;color:var(--muted);cursor:pointer;transition:.2s}
+.rbt:hover{border-color:var(--cyan)}.rbt.ra{background:rgba(0,212,255,.07);border-color:var(--cyan);color:var(--cyan)}
+.rbt.rw{background:rgba(0,255,136,.07);border-color:var(--green);color:var(--green)}
+.rbt.rl{background:rgba(255,45,85,.07);border-color:var(--red);color:var(--red)}
+.hmwrap{overflow:auto;max-height:320px;width:100%}
+.tcard{background:linear-gradient(180deg,rgba(7,20,38,.94),rgba(3,10,22,.92));border:1px solid var(--border);border-radius:7px;margin-bottom:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
+.thead2{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.twrap{max-height:340px;overflow-y:auto;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:500px}
+th{padding:7px 11px;text-align:left;font-family:var(--display);font-size:8px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg2);z-index:1;white-space:nowrap}
+td{padding:7px 11px;border-bottom:1px solid rgba(0,180,255,.03);font-size:11px}
+tr:hover td{background:rgba(0,212,255,.035)}
+.ctag{display:inline-block;padding:1px 6px;border-radius:9px;background:rgba(0,212,255,.07);color:var(--cyan);font-size:9px;border:1px solid rgba(0,212,255,.12);white-space:nowrap}
+.bw{color:var(--green)}.bl{color:var(--red)}.bo{color:var(--amber)}
+.pb{display:flex;align-items:center;gap:4px;min-width:60px}
+.pbg{flex:1;height:2px;background:rgba(255,255,255,.06);border-radius:1px;overflow:hidden}
+.pbf{height:100%;border-radius:1px}
+.empty2{color:var(--muted);text-align:center;padding:28px;font-size:11px}
+.gw{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:4px;min-height:160px}
+.gnum{font-family:var(--display);font-size:38px;font-weight:900;color:#fff;text-align:center;line-height:1}
+.gsub{font-size:10px;color:var(--muted);text-align:center}
+.mini{display:grid;gap:7px;font-size:10px;color:var(--text)}
+.mrow{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(0,180,255,.05);padding:4px 0}
+.mrow span:first-child{color:var(--muted)}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:12px;padding:1px 7px;font-size:9px;white-space:nowrap}
+.pill.ok{border-color:rgba(0,255,136,.25);color:var(--green);background:rgba(0,255,136,.05)}
+.pill.warn{border-color:rgba(255,184,0,.25);color:var(--amber);background:rgba(255,184,0,.06)}
+.pill.bad{border-color:rgba(255,45,85,.25);color:var(--red);background:rgba(255,45,85,.06)}
+.checks{display:flex;flex-wrap:wrap;gap:5px}
+.reason{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px}
+.card,.kpi,.tcard{transition:border-color .25s,box-shadow .25s,transform .25s}
+.ch{position:relative;overflow:hidden}.ch canvas{position:absolute;top:0;left:0}
+</style>
+</head>
+<body><section style="padding:14px 3%;background:#062f3b;border-bottom:1px solid #26c4e8;color:white;font:15px/1.5 system-ui">
+    <strong>DEMONSTRAÇÃO · DADOS FICTÍCIOS</strong> &nbsp; Carteira de exemplo. Sem conexão com conta, Telegram ou mercados.
+    <a style="color:#9debf8;margin-left:1em" href="https://github.com/alexeller11/weather-quant-bot-simulador">Código e instalação ↗</a>
+    <details style="margin-top:6px"><summary style="cursor:pointer;color:#ffd37e">Prévia do Telegram · /progresso</summary>
+    <div style="max-width:450px;padding:12px 18px;margin:10px 0;background:#123c56;border-radius:12px">
+    <b>Teste em andamento · SIMULAÇÃO</b><br>24 de 110 operações verificadas · faltam 86<br>31/12/2026 a 13/01/2027 (UTC)<br>16 vitórias e 8 derrotas · 66,67% de acerto<br>Volume simulado de US$ 48,00<br><b>Lucro líquido de US$ 0,38</b><br>Retorno sobre o volume de 0,79%<br>Erro de Brier em 24 pares (menor é melhor)<br>Estratégia 0,2553 · mercado 0,2461<br>Somente simulação. Nenhuma ordem real.</div></details></section>
+<div style="padding:11px;text-align:center;background:#003948;color:#baf9ff;font-weight:700">SIMULAÇÃO · Carteira fictícia · Nenhuma ordem real</div>
+<div id="wbar" class="wbar"></div>
+<div id="cutoffBar" class="wbar" style="display:block;background:rgba(0,212,255,.05);border-color:rgba(0,212,255,.2);color:var(--cyan)"></div>
+<div class="wrapper">
+<header>
+  <div class="logo">⚡ WEATHER<em>QUANT</em></div>
+  <div class="hdr-r">
+    <div class="spill"><div class="sdot"></div>SIMULAÇÃO</div>
+    <span class="ts" id="ts">—</span>
+    <button class="rbtn2" onclick="fetchData()">↻ REVER</button>
+  </div>
+</header>
+<div class="ticker"><div class="ticker-inner" id="tkr"></div></div>
+<div class="cmd">
+  <div class="cmd-main">
+    <div class="cmd-title">SIGNAL COMMAND DECK</div>
+    <div class="cmd-readout">
+      <div class="cmd-value" id="cmdSignal">STANDBY</div>
+      <div class="cmd-sub" id="cmdNarrative">Carregando telemetria operacional...</div>
+    </div>
+    <div class="cmd-strip"></div>
+  </div>
+  <div class="cmd-cell"><div class="cmd-k">Fonte</div><div class="cmd-v cmd-cyan" id="cmdSource">--</div><div class="cmd-note" id="cmdSeq">seq --</div></div>
+  <div class="cmd-cell"><div class="cmd-k">Exposição</div><div class="cmd-v" id="cmdExposure">--</div><div class="cmd-note" id="cmdOpen">-- abertas</div></div>
+  <div class="cmd-cell"><div class="cmd-k">Readiness</div><div class="cmd-v" id="cmdReady">--</div><div class="cmd-note" id="cmdReadyNote">validando</div></div>
+</div>
+<div class="ibar">
+  <div class="ii">Abertos: <strong id="iO">—</strong></div><div class="idiv"></div>
+  <div class="ii">Exposição: <strong id="iE">—</strong></div><div class="idiv"></div>
+  <div class="ii">Edge médio: <strong id="iEd">—</strong></div><div class="idiv"></div>
+  <div class="ii">Brier (pós-fix): <strong id="iB">—</strong></div><div class="idiv"></div>
+  <div class="ii">WR últimos 10 (pós-fix): <strong id="iW">—</strong></div>
+</div>
+<div class="krow">
+  <div class="kpi" style="--acc:var(--cyan)"><div class="kl">Saldo (histórico completo)</div><div class="kv" id="kBal">—</div><div class="ks" id="kBalS">—</div></div>
+  <div class="kpi" style="--acc:var(--green)"><div class="kl">PnL (pós-fix)</div><div class="kv" id="kPnl">—</div><div class="ks" id="kPnlS">—</div></div>
+  <div class="kpi" style="--acc:var(--purple)"><div class="kl">Win Rate (pós-fix)</div><div class="kv" id="kWR">—</div><div class="ks" id="kWRS">—</div></div>
+  <div class="kpi" style="--acc:var(--amber)"><div class="kl">Profit Factor (pós-fix)</div><div class="kv" id="kPF">—</div><div class="ks">&ge;1.5 = excelente</div></div>
+  <div class="kpi" style="--acc:var(--red)"><div class="kl">Max Drawdown (pós-fix)</div><div class="kv" id="kMDD">—</div><div class="ks">queda máx do pico</div></div>
+  <div class="kpi" style="--acc:#4dd0e1"><div class="kl">Sharpe Ratio (pós-fix)</div><div class="kv" id="kSh">—</div><div class="ks">&gt;1 = bom</div></div>
+</div>
+<div class="g3">
+  <div class="card"><div class="ct">ORDERBOOK PAPER EXECUTION</div><div class="mini" id="execPanel"></div></div>
+  <div class="card"><div class="ct">VALIDAÇÃO DA SIMULAÇÃO</div><div class="mini" id="readyPanel"></div></div>
+  <div class="card"><div class="ct">DECISION LOG</div><div class="mini" id="decisionPanel"></div></div>
+</div>
+<div class="hero">
+  <div class="card">
+    <div class="ct">&#127757; GLOBE — drag para girar · hover para stats</div>
+    <div id="gwrap"><canvas id="gcanvas"></canvas><div class="gtip" id="gtip"></div></div>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <div><div class="ct">&#128200; EQUITY CURVE</div><div class="ch" style="height:175px"><canvas id="eqC"></canvas></div></div>
+    <div><div class="ct">&#128201; DRAWDOWN</div><div class="ch" style="height:95px"><canvas id="ddC"></canvas></div></div>
+  </div>
+</div>
+<div class="g32">
+  <div class="card">
+    <div class="ct">&#127777; HEATMAP — Cidade × Data &nbsp;
+      <span style="color:var(--green);font-size:9px">■ Win</span>&nbsp;
+      <span style="color:var(--red);font-size:9px">■ Loss</span>&nbsp;
+      <span style="color:var(--amber);font-size:9px">■ Aberto</span>
+    </div>
+    <div class="hmwrap"><canvas id="hmcanvas"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="ct">&#127919; WIN RATE GAUGE</div>
+    <div class="gw">
+      <canvas id="gchart" width="200" height="110"></canvas>
+      <div class="gnum" id="gnum">—</div>
+      <div class="gsub" id="gsub">—</div>
+    </div>
+  </div>
+</div>
+<div class="fbar">
+  <span class="fl">Cidade</span>
+  <div class="chips" id="chips"></div>
+  <span class="fl">Resultado</span>
+  <div style="display:flex;gap:4px">
+    <button class="rbt ra" onclick="setR(this,'all')">Todos</button>
+    <button class="rbt" onclick="setR(this,'OPEN')">Abertos</button>
+    <button class="rbt" onclick="setR(this,'WIN')">Win</button>
+    <button class="rbt" onclick="setR(this,'LOSS')">Loss</button>
+  </div>
+</div>
+<div class="g3">
+  <div class="card"><div class="ct">&#128176; PnL POR CIDADE</div><div class="ch" style="height:200px"><canvas id="cchart"></canvas></div></div>
+  <div class="card"><div class="ct">⚡ PnL POR TIPO</div><div class="ch" style="height:200px"><canvas id="tchart"></canvas></div></div>
+  <div class="card"><div class="ct">&#128300; CALIBRAÇÃO</div><div class="ch" style="height:200px"><canvas id="calC"></canvas></div></div>
+</div>
+<div class="g3">
+  <div class="card"><div class="ct">&#128202; ROLLING WIN RATE (10 trades)</div><div class="ch" style="height:160px"><canvas id="rwC"></canvas></div></div>
+  <div class="card"><div class="ct">🎯 DISTRIBUIÇÃO DE EDGE</div><div class="ch" style="height:160px"><canvas id="edC"></canvas></div></div>
+  <div class="card"><div class="ct">&#128197; TRADES POR DIA</div><div class="ch" style="height:160px"><canvas id="dnC"></canvas></div></div>
+</div>
+<div class="g2">
+  <div class="card">
+    <div class="ct">&#127919; PERFORMANCE RADAR</div>
+    <div class="ch" style="height:240px">
+      <canvas id="rdC"></canvas>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct">&#128308; SCATTER — PnL por Trade (tamanho = stake)</div>
+    <div class="ch" style="height:220px"><canvas id="scC"></canvas></div>
+  </div>
+</div>
+<div class="tcard">
+  <div class="thead2">
+    <div class="ct" style="margin:0">⏳ POSIÇÕES ABERTAS</div>
+    <span id="oC" style="color:var(--amber);font-size:10px"></span>
+  </div>
+  <div class="twrap"><table><thead><tr>
+    <th>Cidade</th><th>Data</th><th>Side</th><th>Tipo</th><th>Stake</th>
+    <th>Prob</th><th>Entry</th><th>Edge</th><th>Exec</th><th>Slip/Fill</th><th>Pergunta</th>
+  </tr></thead><tbody id="oBody"></tbody></table></div>
+</div>
+<div class="tcard">
+  <div class="thead2">
+    <div class="ct" style="margin:0">&#128203; TRADES FECHADOS (histórico completo, inclui pré-fix)</div>
+    <span id="cC" style="color:var(--muted);font-size:10px"></span>
+  </div>
+  <div class="twrap"><table><thead><tr>
+    <th></th><th>Cidade</th><th>Data</th><th>Side</th><th>Target</th>
+    <th>Stake</th><th>PnL</th><th>Prob</th><th>Entry</th><th>Temp Real</th>
+  </tr></thead><tbody id="cBody"></tbody></table></div>
+</div>
+</div>
+<script>
+let D=null,aC='all',aR='all',ch={};
+function fetchData(){D={"strategy": {"version": "paper-station-v2", "model_weight": 0.25, "milestone": {"target": 110, "count": 24, "remaining": 86, "completed": false, "first_entry": "2026-12-31T16:00:00+00:00", "last_exit": "2027-01-13T02:00:00+00:00", "wins": 16, "losses": 8, "win_pct": 66.67, "volume": 48.0, "pnl": 0.3771, "roi_pct": 0.79, "brier_count": 24, "brier_model_prob": 0.25529, "brier_market_price": 0.24606}, "open": 2, "verified": 24, "wins": 16, "pnl": 0.3771, "brier_raw_model_prob": null, "brier_model_prob": 0.25529, "brier_market_price": 0.24606}, "balance": 96.38, "start_balance": 100.0, "balance_divergence": 0.0, "pnl": 0.38, "win_rate": 66.7, "win_rate_10": 70.0, "total_closed": 24, "wins": 16, "losses": 8, "total_closed_completo": 24, "n_pre_corte": 0, "validation_cutoff": "2026-08-01T19:30:00+00:00", "open_count": 2, "exposure": 4.0, "brier": 0.2553, "avg_edge": 8.0, "max_drawdown": 2.73, "profit_factor": 1.024, "sharpe": 0.011, "city_stats": {"London": {"wins": 4, "losses": 0, "pnl": 3.9967, "stake": 10.0, "open": 1, "open_stake": 2.0}, "Tokyo": {"wins": 0, "losses": 4, "pnl": -8.0, "stake": 10.0, "open": 1, "open_stake": 2.0}, "New York": {"wins": 4, "losses": 0, "pnl": 4.0732, "stake": 8.0, "open": 0, "open_stake": 0}, "São Paulo": {"wins": 4, "losses": 0, "pnl": 4.3105, "stake": 8.0, "open": 0, "open_stake": 0}, "Toronto": {"wins": 0, "losses": 4, "pnl": -8.0, "stake": 8.0, "open": 0, "open_stake": 0}, "Paris": {"wins": 4, "losses": 0, "pnl": 3.9967, "stake": 8.0, "open": 0, "open_stake": 0}}, "type_stats": {"EXACT": {"wins": 16, "losses": 8, "pnl": 0.3771}}, "equity_curve": [{"date": "2027-01-02", "balance": 101.56, "result": "WIN", "city": "London"}, {"date": "2027-01-02", "balance": 99.56, "result": "LOSS", "city": "Tokyo"}, {"date": "2027-01-03", "balance": 100.05, "result": "WIN", "city": "New York"}, {"date": "2027-01-03", "balance": 101.26, "result": "WIN", "city": "São Paulo"}, {"date": "2027-01-04", "balance": 99.26, "result": "LOSS", "city": "Toronto"}, {"date": "2027-01-04", "balance": 100.82, "result": "WIN", "city": "Paris"}, {"date": "2027-01-05", "balance": 101.55, "result": "WIN", "city": "London"}, {"date": "2027-01-05", "balance": 99.55, "result": "LOSS", "city": "Tokyo"}, {"date": "2027-01-06", "balance": 100.77, "result": "WIN", "city": "New York"}, {"date": "2027-01-06", "balance": 101.57, "result": "WIN", "city": "São Paulo"}, {"date": "2027-01-07", "balance": 99.57, "result": "LOSS", "city": "Toronto"}, {"date": "2027-01-07", "balance": 100.31, "result": "WIN", "city": "Paris"}, {"date": "2027-01-08", "balance": 100.8, "result": "WIN", "city": "London"}, {"date": "2027-01-08", "balance": 98.8, "result": "LOSS", "city": "Tokyo"}, {"date": "2027-01-09", "balance": 99.61, "result": "WIN", "city": "New York"}, {"date": "2027-01-09", "balance": 101.17, "result": "WIN", "city": "São Paulo"}, {"date": "2027-01-10", "balance": 99.17, "result": "LOSS", "city": "Toronto"}, {"date": "2027-01-10", "balance": 99.66, "result": "WIN", "city": "Paris"}, {"date": "2027-01-11", "balance": 100.88, "result": "WIN", "city": "London"}, {"date": "2027-01-11", "balance": 98.88, "result": "LOSS", "city": "Tokyo"}, {"date": "2027-01-12", "balance": 100.43, "result": "WIN", "city": "New York"}, {"date": "2027-01-12", "balance": 101.16, "result": "WIN", "city": "São Paulo"}, {"date": "2027-01-13", "balance": 99.16, "result": "LOSS", "city": "Toronto"}, {"date": "2027-01-13", "balance": 100.38, "result": "WIN", "city": "Paris"}], "rolling_wr": [null, null, null, null, null, null, null, null, null, 70.0, 60.0, 70.0, 70.0, 60.0, 70.0, 70.0, 60.0, 70.0, 70.0, 60.0, 70.0, 70.0, 60.0, 70.0], "drawdown_curve": [{"date": "2027-01-02", "dd": 0.0}, {"date": "2027-01-02", "dd": 1.97}, {"date": "2027-01-03", "dd": 1.49}, {"date": "2027-01-03", "dd": 0.3}, {"date": "2027-01-04", "dd": 2.26}, {"date": "2027-01-04", "dd": 0.73}, {"date": "2027-01-05", "dd": 0.01}, {"date": "2027-01-05", "dd": 1.98}, {"date": "2027-01-06", "dd": 0.78}, {"date": "2027-01-06", "dd": 0.0}, {"date": "2027-01-07", "dd": 1.97}, {"date": "2027-01-07", "dd": 1.24}, {"date": "2027-01-08", "dd": 0.76}, {"date": "2027-01-08", "dd": 2.73}, {"date": "2027-01-09", "dd": 1.93}, {"date": "2027-01-09", "dd": 0.39}, {"date": "2027-01-10", "dd": 2.36}, {"date": "2027-01-10", "dd": 1.88}, {"date": "2027-01-11", "dd": 0.68}, {"date": "2027-01-11", "dd": 2.65}, {"date": "2027-01-12", "dd": 1.12}, {"date": "2027-01-12", "dd": 0.4}, {"date": "2027-01-13", "dd": 2.37}, {"date": "2027-01-13", "dd": 1.17}], "calibration": [{"label": "0–20%", "predicted": 10.0, "actual": null, "n": 0}, {"label": "20–40%", "predicted": 30.0, "actual": null, "n": 0}, {"label": "40–60%", "predicted": 50.0, "actual": null, "n": 0}, {"label": "60–80%", "predicted": 70.4, "actual": 71.4, "n": 14}, {"label": "80–100%", "predicted": 84.5, "actual": 60.0, "n": 10}], "open_trades": [{"city": "London", "unit": "C", "target": 20, "market_id": "demo-25_YES", "gamma_market_id": "990024", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 25 · máxima de 20 °C?", "market_date": "2027-01-13", "entry_time": "2027-01-12T16:00:00+00:00", "exit_time": null, "result": "OPEN", "pnl": 0, "model_prob": 0.7899999999999999, "market_price": 0.7, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": null, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": false, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 21, "market_id": "demo-26_NO", "gamma_market_id": "990025", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 26 · máxima de 21 °C?", "market_date": "2027-01-13", "entry_time": "2027-01-12T16:00:00+00:00", "exit_time": null, "result": "OPEN", "pnl": 0, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": null, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": false, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}], "closed_trades": [{"city": "Paris", "unit": "C", "target": 19, "market_id": "demo-24_NO", "gamma_market_id": "990023", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 24 · máxima de 19 °C?", "market_date": "2027-01-12", "entry_time": "2027-01-11T16:00:00+00:00", "exit_time": "2027-01-13T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 18, "market_id": "demo-23_NO", "gamma_market_id": "990022", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 23 · máxima de 18 °C?", "market_date": "2027-01-12", "entry_time": "2027-01-11T16:00:00+00:00", "exit_time": "2027-01-13T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 17, "market_id": "demo-22_NO", "gamma_market_id": "990021", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 22 · máxima de 17 °C?", "market_date": "2027-01-11", "entry_time": "2027-01-10T16:00:00+00:00", "exit_time": "2027-01-12T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 54, "market_id": "demo-21_YES", "gamma_market_id": "990020", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 21 · máxima de 54 °F?", "market_date": "2027-01-11", "entry_time": "2027-01-10T16:00:00+00:00", "exit_time": "2027-01-12T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.64, "market_price": 0.55, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 22, "market_id": "demo-20_NO", "gamma_market_id": "990019", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 20 · máxima de 22 °C?", "market_date": "2027-01-10", "entry_time": "2027-01-09T16:00:00+00:00", "exit_time": "2027-01-11T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 21, "market_id": "demo-19_NO", "gamma_market_id": "990018", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 19 · máxima de 21 °C?", "market_date": "2027-01-10", "entry_time": "2027-01-09T16:00:00+00:00", "exit_time": "2027-01-11T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 20, "market_id": "demo-18_NO", "gamma_market_id": "990017", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 18 · máxima de 20 °C?", "market_date": "2027-01-09", "entry_time": "2027-01-08T16:00:00+00:00", "exit_time": "2027-01-10T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 19, "market_id": "demo-17_YES", "gamma_market_id": "990016", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 17 · máxima de 19 °C?", "market_date": "2027-01-09", "entry_time": "2027-01-08T16:00:00+00:00", "exit_time": "2027-01-10T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.8099999999999999, "market_price": 0.72, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 18, "market_id": "demo-16_NO", "gamma_market_id": "990015", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 16 · máxima de 18 °C?", "market_date": "2027-01-08", "entry_time": "2027-01-07T16:00:00+00:00", "exit_time": "2027-01-09T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 48, "market_id": "demo-15_NO", "gamma_market_id": "990014", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 15 · máxima de 48 °F?", "market_date": "2027-01-08", "entry_time": "2027-01-07T16:00:00+00:00", "exit_time": "2027-01-09T02:00:00+00:00", "result": "WIN", "pnl": 0.8088, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 23, "market_id": "demo-14_NO", "gamma_market_id": "990013", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 14 · máxima de 23 °C?", "market_date": "2027-01-07", "entry_time": "2027-01-06T16:00:00+00:00", "exit_time": "2027-01-08T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 22, "market_id": "demo-13_YES", "gamma_market_id": "990012", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 13 · máxima de 22 °C?", "market_date": "2027-01-07", "entry_time": "2027-01-06T16:00:00+00:00", "exit_time": "2027-01-08T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.88, "market_price": 0.79, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 21, "market_id": "demo-12_NO", "gamma_market_id": "990011", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 12 · máxima de 21 °C?", "market_date": "2027-01-06", "entry_time": "2027-01-05T16:00:00+00:00", "exit_time": "2027-01-07T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 20, "market_id": "demo-11_NO", "gamma_market_id": "990010", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 11 · máxima de 20 °C?", "market_date": "2027-01-06", "entry_time": "2027-01-05T16:00:00+00:00", "exit_time": "2027-01-07T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 19, "market_id": "demo-10_NO", "gamma_market_id": "990009", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 10 · máxima de 19 °C?", "market_date": "2027-01-05", "entry_time": "2027-01-04T16:00:00+00:00", "exit_time": "2027-01-06T02:00:00+00:00", "result": "WIN", "pnl": 0.8088, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 49, "market_id": "demo-9_YES", "gamma_market_id": "990008", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 9 · máxima de 49 °F?", "market_date": "2027-01-05", "entry_time": "2027-01-04T16:00:00+00:00", "exit_time": "2027-01-06T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.7, "market_price": 0.61, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 17, "market_id": "demo-8_NO", "gamma_market_id": "990007", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 8 · máxima de 17 °C?", "market_date": "2027-01-04", "entry_time": "2027-01-03T16:00:00+00:00", "exit_time": "2027-01-05T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 23, "market_id": "demo-7_NO", "gamma_market_id": "990006", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 7 · máxima de 23 °C?", "market_date": "2027-01-04", "entry_time": "2027-01-03T16:00:00+00:00", "exit_time": "2027-01-05T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 22, "market_id": "demo-6_NO", "gamma_market_id": "990005", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 6 · máxima de 22 °C?", "market_date": "2027-01-03", "entry_time": "2027-01-02T16:00:00+00:00", "exit_time": "2027-01-04T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 21, "market_id": "demo-5_YES", "gamma_market_id": "990004", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 5 · máxima de 21 °C?", "market_date": "2027-01-03", "entry_time": "2027-01-02T16:00:00+00:00", "exit_time": "2027-01-04T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.7899999999999999, "market_price": 0.7, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 20, "market_id": "demo-4_NO", "gamma_market_id": "990003", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 4 · máxima de 20 °C?", "market_date": "2027-01-02", "entry_time": "2027-01-01T16:00:00+00:00", "exit_time": "2027-01-03T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 50, "market_id": "demo-3_NO", "gamma_market_id": "990002", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 3 · máxima de 50 °F?", "market_date": "2027-01-02", "entry_time": "2027-01-01T16:00:00+00:00", "exit_time": "2027-01-03T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 18, "market_id": "demo-2_NO", "gamma_market_id": "990001", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 2 · máxima de 18 °C?", "market_date": "2027-01-01", "entry_time": "2026-12-31T16:00:00+00:00", "exit_time": "2027-01-02T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 17, "market_id": "demo-1_YES", "gamma_market_id": "990000", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 1 · máxima de 17 °C?", "market_date": "2027-01-01", "entry_time": "2026-12-31T16:00:00+00:00", "exit_time": "2027-01-02T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.64, "market_price": 0.55, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}], "all_trades": [{"city": "London", "unit": "C", "target": 17, "market_id": "demo-1_YES", "gamma_market_id": "990000", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 1 · máxima de 17 °C?", "market_date": "2027-01-01", "entry_time": "2026-12-31T16:00:00+00:00", "exit_time": "2027-01-02T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.64, "market_price": 0.55, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 18, "market_id": "demo-2_NO", "gamma_market_id": "990001", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 2 · máxima de 18 °C?", "market_date": "2027-01-01", "entry_time": "2026-12-31T16:00:00+00:00", "exit_time": "2027-01-02T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 50, "market_id": "demo-3_NO", "gamma_market_id": "990002", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 3 · máxima de 50 °F?", "market_date": "2027-01-02", "entry_time": "2027-01-01T16:00:00+00:00", "exit_time": "2027-01-03T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 20, "market_id": "demo-4_NO", "gamma_market_id": "990003", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 4 · máxima de 20 °C?", "market_date": "2027-01-02", "entry_time": "2027-01-01T16:00:00+00:00", "exit_time": "2027-01-03T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 21, "market_id": "demo-5_YES", "gamma_market_id": "990004", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 5 · máxima de 21 °C?", "market_date": "2027-01-03", "entry_time": "2027-01-02T16:00:00+00:00", "exit_time": "2027-01-04T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.7899999999999999, "market_price": 0.7, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 22, "market_id": "demo-6_NO", "gamma_market_id": "990005", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 6 · máxima de 22 °C?", "market_date": "2027-01-03", "entry_time": "2027-01-02T16:00:00+00:00", "exit_time": "2027-01-04T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 23, "market_id": "demo-7_NO", "gamma_market_id": "990006", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 7 · máxima de 23 °C?", "market_date": "2027-01-04", "entry_time": "2027-01-03T16:00:00+00:00", "exit_time": "2027-01-05T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 17, "market_id": "demo-8_NO", "gamma_market_id": "990007", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 8 · máxima de 17 °C?", "market_date": "2027-01-04", "entry_time": "2027-01-03T16:00:00+00:00", "exit_time": "2027-01-05T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 49, "market_id": "demo-9_YES", "gamma_market_id": "990008", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 9 · máxima de 49 °F?", "market_date": "2027-01-05", "entry_time": "2027-01-04T16:00:00+00:00", "exit_time": "2027-01-06T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.7, "market_price": 0.61, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 19, "market_id": "demo-10_NO", "gamma_market_id": "990009", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 10 · máxima de 19 °C?", "market_date": "2027-01-05", "entry_time": "2027-01-04T16:00:00+00:00", "exit_time": "2027-01-06T02:00:00+00:00", "result": "WIN", "pnl": 0.8088, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 20, "market_id": "demo-11_NO", "gamma_market_id": "990010", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 11 · máxima de 20 °C?", "market_date": "2027-01-06", "entry_time": "2027-01-05T16:00:00+00:00", "exit_time": "2027-01-07T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 21, "market_id": "demo-12_NO", "gamma_market_id": "990011", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 12 · máxima de 21 °C?", "market_date": "2027-01-06", "entry_time": "2027-01-05T16:00:00+00:00", "exit_time": "2027-01-07T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 22, "market_id": "demo-13_YES", "gamma_market_id": "990012", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 13 · máxima de 22 °C?", "market_date": "2027-01-07", "entry_time": "2027-01-06T16:00:00+00:00", "exit_time": "2027-01-08T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.88, "market_price": 0.79, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 23, "market_id": "demo-14_NO", "gamma_market_id": "990013", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 14 · máxima de 23 °C?", "market_date": "2027-01-07", "entry_time": "2027-01-06T16:00:00+00:00", "exit_time": "2027-01-08T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 48, "market_id": "demo-15_NO", "gamma_market_id": "990014", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 15 · máxima de 48 °F?", "market_date": "2027-01-08", "entry_time": "2027-01-07T16:00:00+00:00", "exit_time": "2027-01-09T02:00:00+00:00", "result": "WIN", "pnl": 0.8088, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 18, "market_id": "demo-16_NO", "gamma_market_id": "990015", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 16 · máxima de 18 °C?", "market_date": "2027-01-08", "entry_time": "2027-01-07T16:00:00+00:00", "exit_time": "2027-01-09T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 19, "market_id": "demo-17_YES", "gamma_market_id": "990016", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 17 · máxima de 19 °C?", "market_date": "2027-01-09", "entry_time": "2027-01-08T16:00:00+00:00", "exit_time": "2027-01-10T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.8099999999999999, "market_price": 0.72, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 20, "market_id": "demo-18_NO", "gamma_market_id": "990017", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 18 · máxima de 20 °C?", "market_date": "2027-01-09", "entry_time": "2027-01-08T16:00:00+00:00", "exit_time": "2027-01-10T02:00:00+00:00", "result": "WIN", "pnl": 0.495, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 21, "market_id": "demo-19_NO", "gamma_market_id": "990018", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 19 · máxima de 21 °C?", "market_date": "2027-01-10", "entry_time": "2027-01-09T16:00:00+00:00", "exit_time": "2027-01-11T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 22, "market_id": "demo-20_NO", "gamma_market_id": "990019", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 20 · máxima de 22 °C?", "market_date": "2027-01-10", "entry_time": "2027-01-09T16:00:00+00:00", "exit_time": "2027-01-11T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.21000000000000008, "market_price": 0.30000000000000004, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "New York", "unit": "F", "target": 54, "market_id": "demo-21_YES", "gamma_market_id": "990020", "type": "EXACT", "side": "YES", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 21 · máxima de 54 °F?", "market_date": "2027-01-11", "entry_time": "2027-01-10T16:00:00+00:00", "exit_time": "2027-01-12T02:00:00+00:00", "result": "WIN", "pnl": 1.5558, "model_prob": 0.64, "market_price": 0.55, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "São Paulo", "unit": "C", "target": 17, "market_id": "demo-22_NO", "gamma_market_id": "990021", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.7323, "question": "Exemplo fictício 22 · máxima de 17 °C?", "market_date": "2027-01-11", "entry_time": "2027-01-10T16:00:00+00:00", "exit_time": "2027-01-12T02:00:00+00:00", "result": "WIN", "pnl": 0.7323, "model_prob": 0.19000000000000006, "market_price": 0.28, "entry_price": 0.73, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 21, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Toronto", "unit": "C", "target": 18, "market_id": "demo-23_NO", "gamma_market_id": "990022", "type": "EXACT", "side": "NO", "stake": 2, "shares": 2.495, "question": "Exemplo fictício 23 · máxima de 18 °C?", "market_date": "2027-01-12", "entry_time": "2027-01-11T16:00:00+00:00", "exit_time": "2027-01-13T02:00:00+00:00", "result": "LOSS", "pnl": -2, "model_prob": 0.12, "market_price": 0.20999999999999996, "entry_price": 0.8, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": true, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 22, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Paris", "unit": "C", "target": 19, "market_id": "demo-24_NO", "gamma_market_id": "990023", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.2136, "question": "Exemplo fictício 24 · máxima de 19 °C?", "market_date": "2027-01-12", "entry_time": "2027-01-11T16:00:00+00:00", "exit_time": "2027-01-13T02:00:00+00:00", "result": "WIN", "pnl": 1.2136, "model_prob": 0.30000000000000004, "market_price": 0.39, "entry_price": 0.62, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": false, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": true, "forecast_c": 23, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "London", "unit": "C", "target": 20, "market_id": "demo-25_YES", "gamma_market_id": "990024", "type": "EXACT", "side": "YES", "stake": 2, "shares": 2.8088, "question": "Exemplo fictício 25 · máxima de 20 °C?", "market_date": "2027-01-13", "entry_time": "2027-01-12T16:00:00+00:00", "exit_time": null, "result": "OPEN", "pnl": 0, "model_prob": 0.7899999999999999, "market_price": 0.7, "entry_price": 0.71, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": null, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": false, "forecast_c": 24, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}, {"city": "Tokyo", "unit": "C", "target": 21, "market_id": "demo-26_NO", "gamma_market_id": "990025", "type": "EXACT", "side": "NO", "stake": 2, "shares": 3.5558, "question": "Exemplo fictício 26 · máxima de 21 °C?", "market_date": "2027-01-13", "entry_time": "2027-01-12T16:00:00+00:00", "exit_time": null, "result": "OPEN", "pnl": 0, "model_prob": 0.36, "market_price": 0.44999999999999996, "entry_price": 0.56, "edge": 0.08, "slippage": 0.01, "fill_ratio": 1, "filled_cost": 2, "market_yes": null, "paper_execution": true, "strategy_version": "paper-station-v2", "resolution_source": "polymarket_gamma", "resolution_verified": false, "forecast_c": 20, "sigma_total": 2, "real_temp_c": null, "forecast_day": 2}], "city_heatmap": {"London": {"2027-01-01": {"w": 1, "l": 0, "o": 0}, "2027-01-04": {"w": 1, "l": 0, "o": 0}, "2027-01-07": {"w": 1, "l": 0, "o": 0}, "2027-01-10": {"w": 1, "l": 0, "o": 0}, "2027-01-13": {"w": 0, "l": 0, "o": 1}}, "Tokyo": {"2027-01-01": {"w": 0, "l": 1, "o": 0}, "2027-01-04": {"w": 0, "l": 1, "o": 0}, "2027-01-07": {"w": 0, "l": 1, "o": 0}, "2027-01-10": {"w": 0, "l": 1, "o": 0}, "2027-01-13": {"w": 0, "l": 0, "o": 1}}, "New York": {"2027-01-02": {"w": 1, "l": 0, "o": 0}, "2027-01-05": {"w": 1, "l": 0, "o": 0}, "2027-01-08": {"w": 1, "l": 0, "o": 0}, "2027-01-11": {"w": 1, "l": 0, "o": 0}}, "São Paulo": {"2027-01-02": {"w": 1, "l": 0, "o": 0}, "2027-01-05": {"w": 1, "l": 0, "o": 0}, "2027-01-08": {"w": 1, "l": 0, "o": 0}, "2027-01-11": {"w": 1, "l": 0, "o": 0}}, "Toronto": {"2027-01-03": {"w": 0, "l": 1, "o": 0}, "2027-01-06": {"w": 0, "l": 1, "o": 0}, "2027-01-09": {"w": 0, "l": 1, "o": 0}, "2027-01-12": {"w": 0, "l": 1, "o": 0}}, "Paris": {"2027-01-03": {"w": 1, "l": 0, "o": 0}, "2027-01-06": {"w": 1, "l": 0, "o": 0}, "2027-01-09": {"w": 1, "l": 0, "o": 0}, "2027-01-12": {"w": 1, "l": 0, "o": 0}}}, "heatmap_dates": ["2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10", "2027-01-11", "2027-01-12", "2027-01-13"], "scatter_trades": [{"x": "2027-01-02", "y": 1.56, "r": 4, "result": "WIN", "city": "London"}, {"x": "2027-01-02", "y": -2.0, "r": 4, "result": "LOSS", "city": "Tokyo"}, {"x": "2027-01-03", "y": 0.49, "r": 4, "result": "WIN", "city": "New York"}, {"x": "2027-01-03", "y": 1.21, "r": 4, "result": "WIN", "city": "São Paulo"}, {"x": "2027-01-04", "y": -2.0, "r": 4, "result": "LOSS", "city": "Toronto"}, {"x": "2027-01-04", "y": 1.56, "r": 4, "result": "WIN", "city": "Paris"}, {"x": "2027-01-05", "y": 0.73, "r": 4, "result": "WIN", "city": "London"}, {"x": "2027-01-05", "y": -2.0, "r": 4, "result": "LOSS", "city": "Tokyo"}, {"x": "2027-01-06", "y": 1.21, "r": 4, "result": "WIN", "city": "New York"}, {"x": "2027-01-06", "y": 0.81, "r": 4, "result": "WIN", "city": "São Paulo"}, {"x": "2027-01-07", "y": -2.0, "r": 4, "result": "LOSS", "city": "Toronto"}, {"x": "2027-01-07", "y": 0.73, "r": 4, "result": "WIN", "city": "Paris"}, {"x": "2027-01-08", "y": 0.49, "r": 4, "result": "WIN", "city": "London"}, {"x": "2027-01-08", "y": -2.0, "r": 4, "result": "LOSS", "city": "Tokyo"}, {"x": "2027-01-09", "y": 0.81, "r": 4, "result": "WIN", "city": "New York"}, {"x": "2027-01-09", "y": 1.56, "r": 4, "result": "WIN", "city": "São Paulo"}, {"x": "2027-01-10", "y": -2.0, "r": 4, "result": "LOSS", "city": "Toronto"}, {"x": "2027-01-10", "y": 0.49, "r": 4, "result": "WIN", "city": "Paris"}, {"x": "2027-01-11", "y": 1.21, "r": 4, "result": "WIN", "city": "London"}, {"x": "2027-01-11", "y": -2.0, "r": 4, "result": "LOSS", "city": "Tokyo"}, {"x": "2027-01-12", "y": 1.56, "r": 4, "result": "WIN", "city": "New York"}, {"x": "2027-01-12", "y": 0.73, "r": 4, "result": "WIN", "city": "São Paulo"}, {"x": "2027-01-13", "y": -2.0, "r": 4, "result": "LOSS", "city": "Toronto"}, {"x": "2027-01-13", "y": 1.21, "r": 4, "result": "WIN", "city": "Paris"}], "trade_density": [{"date": "2027-01-02", "count": 2}, {"date": "2027-01-03", "count": 2}, {"date": "2027-01-04", "count": 2}, {"date": "2027-01-05", "count": 2}, {"date": "2027-01-06", "count": 2}, {"date": "2027-01-07", "count": 2}, {"date": "2027-01-08", "count": 2}, {"date": "2027-01-09", "count": 2}, {"date": "2027-01-10", "count": 2}, {"date": "2027-01-11", "count": 2}, {"date": "2027-01-12", "count": 2}, {"date": "2027-01-13", "count": 2}], "execution": {"paper_orderbook": 26, "legacy_paper": 0, "live": 0, "open_orderbook": 2, "closed_orderbook": 24, "avg_slippage": 0.01, "avg_fill_ratio": 1.0, "avg_requested_stake": 2.0, "avg_filled_cost": 2.0, "orderbook_total_stake": 52.0, "legacy_total_stake": 0, "tiny_orderbook_trades": 0, "last_orderbook_trade": "2027-01-12T16:00:00+00:00"}, "decision_log": {"total": 0, "by_status": {}, "by_reason": {}, "recent": [], "last_ts": null, "last_trade_ts": null, "blocked_count": 0, "recorded_count": 0, "signal_count": 0, "error_count": 0}, "readiness": {"score": 54, "level": "AGUARDANDO DADOS PÓS-CORREÇÃO", "checks": [{"label": "110+ trades PÓS-CORREÇÃO (fonte de dados)", "ok": false, "value": "24/110"}, {"label": "win rate CI95 inferior >= 52%", "ok": false, "value": "46.7%"}, {"label": "Brier \u003c 0.2", "ok": false, "value": "0.2553"}, {"label": "10+ trades RANGE2 pós-correção", "ok": false, "value": "0/10"}, {"label": "PnL simulado positivo", "ok": true, "value": "$+0.38"}, {"label": "Edge realizado positivo", "ok": false, "value": "-9.6%"}, {"label": "30+ orderbook-paper trades", "ok": false, "value": "26/30"}, {"label": "10+ settled orderbook-paper trades", "ok": true, "value": "24/10"}, {"label": "avg fill ratio >= 98%", "ok": true, "value": "100.0%"}, {"label": "avg slippage \u003c= 3pp", "ok": true, "value": "1.00pp"}, {"label": "no sub-$1 execution trades", "ok": true, "value": "0"}, {"label": "bankroll invariant \u003c= $0.05", "ok": true, "value": "$+0.00"}, {"label": "open exposure under control", "ok": true, "value": "2"}], "n_pos_corte": 24, "model_ok": false}, "radar": {"win_rate": 66.7, "profit_factor": 25.6, "sharpe": 0.363, "consistency": 97.3, "edge_quality": 58.0}, "duplicate_trades_hidden": 0, "updated": "EXEMPLO · DADOS FICTÍCIOS", "data_source": "demo"};render()}
+window.addEventListener('load',fetchData);
+let _firstRender=true;
+function render(){if(!D)return;
+  wbar();cutoffBar();kpis();infoBar();ticker();commandDeck();opsPanels();buildChips();
+  equity();drawdown();heatmap();gauge();
+  cityChart();typeChart();calibration();rollingWR();edgeChart();density();radar();scatter();
+  tables();globe();
+  document.getElementById('ts').textContent=D.updated||'';
+  _firstRender=false;
+}
+function $(id){return document.getElementById(id)}
+function mkC(id,cfg){
+  if(ch[id]){ch[id].destroy();delete ch[id]}
+  const canvas=$(id);
+  const par=canvas.parentElement;
+  const w=par.offsetWidth||300;
+  const h=par.offsetHeight||200;
+  canvas.width=w;canvas.height=h;
+  canvas.style.width=w+'px';canvas.style.height=h+'px';
+  ch[id]=new Chart(canvas.getContext('2d'),cfg);
+  return ch[id];
+}
+function sg(v){return v>=0?'+':''}
+function wbar(){const b=$('wbar');if(D.warning){b.style.display='block';b.textContent=D.warning}else b.style.display='none'}
+function cutoffBar(){
+  const b=$('cutoffBar');const cutoff=(D.validation_cutoff||'').slice(0,10);
+  const s=D.strategy;
+  const pnl=s.pnl==null?'aguardando resultado fictício':('US$ '+s.pnl.toFixed(2));
+  const quality=s.brier_market_price==null?'':(' · Brier da estratégia '+s.brier_model_prob+' e do mercado '+s.brier_market_price);
+  const m=s.milestone;
+  let progress='';
+  if(m){
+    const money=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const detail=m.count ? ' · '+m.wins+' vitórias e '+m.losses+' derrotas · líquido US$ '+money(m.pnl)+' · retorno '+money(m.roi_pct)+'%' : ' · aguardando o primeiro fechamento oficial';
+    progress='<strong>Primeiras '+m.target+' simulações</strong> · '+m.count+' de '+m.target+(m.completed?' · amostra completa':'')+
+      ' <progress aria-label="Simulações verificadas" value="'+m.count+'" max="'+m.target+'" style="vertical-align:middle;width:100px"></progress>'+detail+'<br>';
+  }
+  b.innerHTML = progress+'<strong>Simulação atual</strong> · '+s.open+' abertas · '+s.verified+' verificadas · '+pnl+quality+'<br>'+`Validação desde ${cutoff} · <strong>${D.total_closed} fechamentos fictícios</strong> `+
+    `de ${D.total_closed_completo} no histórico. Operações anteriores ao corte ou sem confirmação `+
+    `ficam fora dos indicadores de desempenho. O saldo e a tabela mantêm o histórico completo.`;
+}
+function ticker(){
+  const items=(D.closed_trades||[]).slice(0,10).map(t=>{
+    const c=t.result==='WIN'?'tw':'tl';const s=t.result==='WIN'?'▲':'▼';
+    return`<span style="display:inline-flex;align-items:center;gap:5px"><span class="${c}">${s} ${t.city}</span><span>${t.type} ${t.target}°${t.unit}</span><span class="${c}">${sg(t.pnl)}$${Math.abs(t.pnl).toFixed(2)}</span></span>`;
+  });
+  const all=items.join('<span style="margin:0 16px;color:var(--border)">|</span>');
+  $('tkr').innerHTML=all+all;
+}
+function kpis(){
+  const d=D;
+  const pp=d.start_balance>0?((d.balance-d.start_balance)/d.start_balance*100).toFixed(1):0;
+  $('kBal').textContent='$'+d.balance.toFixed(2);
+  $('kBalS').textContent=sg(d.balance-d.start_balance)+'$'+Math.abs(d.balance-d.start_balance).toFixed(2)+' vs início';
+  const pe=$('kPnl');pe.textContent=sg(d.pnl)+'$'+Math.abs(d.pnl).toFixed(2);
+  pe.style.color=d.pnl>=0?'var(--green)':'var(--red)';
+  $('kPnlS').textContent=sg(parseFloat(pp))+pp+'% retorno';
+  $('kWR').textContent=d.win_rate+'%';
+  $('kWRS').textContent=d.wins+'W / '+d.losses+'L ('+d.total_closed+')';
+  const pf=$('kPF');
+  if(d.profit_factor!=null){pf.textContent=d.profit_factor.toFixed(2)+'×';pf.style.color=d.profit_factor>=1.5?'var(--green)':d.profit_factor>=1?'var(--amber)':'var(--red)'}else pf.textContent='N/A';
+  const md=$('kMDD');md.textContent=(d.max_drawdown||0).toFixed(1)+'%';md.style.color=d.max_drawdown>40?'var(--red)':d.max_drawdown>20?'var(--amber)':'var(--green)';
+  const sh=$('kSh');
+  if(d.sharpe!=null){sh.textContent=d.sharpe.toFixed(2);sh.style.color=d.sharpe>=1?'var(--green)':d.sharpe>=0?'var(--amber)':'var(--red)'}else sh.textContent='N/A';
+}
+function infoBar(){
+  $('iO').textContent=D.open_count+' ($'+D.exposure.toFixed(2)+')';
+  $('iEd').textContent=sg(D.avg_edge)+D.avg_edge.toFixed(1)+'%';
+  $('iB').textContent=D.brier!=null?D.brier:'N/A';
+  const w=$('iW');
+  if(D.win_rate_10!=null){w.textContent=D.win_rate_10+'%';w.style.color=D.win_rate_10>=55?'var(--green)':D.win_rate_10>=45?'var(--amber)':'var(--red)'}else w.textContent='N/A';
+}
+function commandDeck(){
+  const rd=D.readiness||{}, dl=D.decision_log||{};
+  const score=rd.score||0, open=D.open_count||0, exp=D.exposure||0;
+  let signal='STANDBY', cls='cmd-warn';
+  if(rd.model_ok===false){signal='PAPER ONLY';cls='cmd-warn'}
+  else if(open>0){signal='PAPER OPEN';cls='cmd-ok'}
+  else if(score>=100){signal='PAPER OK';cls='cmd-ok'}
+  else if(score>=50){signal='VALIDATING';cls='cmd-warn'}
+  else {signal='NO-GO';cls='cmd-bad'}
+  const sig=$('cmdSignal');sig.textContent=signal;sig.className='cmd-value '+cls;
+  const last=(dl.last_trade_ts||'N/A').slice(0,19);
+  $('cmdNarrative').textContent=`${rd.level||'N/A'} | ${dl.total||0} eventos de decisão | último sinal ${last}`;
+  $('cmdSource').textContent=(D.data_source||'local').toUpperCase();
+  $('cmdSeq').textContent='seq '+(D.seq!=null?D.seq:'--')+' | '+(D.updated||'');
+  const ex=$('cmdExposure');ex.textContent='$'+exp.toFixed(2);ex.className='cmd-v '+(exp>0?'cmd-warn':'cmd-ok');
+  $('cmdOpen').textContent=open+' posições abertas';
+  const cr=$('cmdReady');cr.textContent=score+'%';cr.className='cmd-v '+(score>=100?'cmd-ok':score>=50?'cmd-warn':'cmd-bad');
+  $('cmdReadyNote').textContent=rd.level||'N/A';
+}
+function pct(v){return v==null?'N/A':(v*100).toFixed(1)+'%'}
+function pp(v){return v==null?'N/A':(v*100).toFixed(2)+'pp'}
+function opsPanels(){
+  const ex=D.execution||{}, rd=D.readiness||{}, dl=D.decision_log||{};
+  $('execPanel').innerHTML=[
+    ['Orderbook paper',ex.paper_orderbook||0],
+    ['Legacy paper',ex.legacy_paper||0],
+    ['Live orders',ex.live||0],
+    ['Avg slippage',pp(ex.avg_slippage)],
+    ['Avg fill ratio',pct(ex.avg_fill_ratio)],
+    ['Sub-$1 executions',ex.tiny_orderbook_trades||0],
+  ].map(r=>`<div class="mrow"><span>${r[0]}</span><strong>${r[1]}</strong></div>`).join('');
+  const cls=(rd.score||0)>=100?'ok':(rd.score||0)>=50?'warn':'bad';
+  const checks=(rd.checks||[]).map(c=>`<span class="pill ${c.ok?'ok':'bad'}" title="${c.value||''}">${c.label}</span>`).join('');
+  $('readyPanel').innerHTML=`<div class="mrow"><span>Score</span><strong class="pill ${cls}">${rd.score||0}%</strong></div>
+    <div class="mrow"><span>Status</span><strong>${rd.level||'N/A'}</strong></div>
+    <div class="checks">${checks}</div>`;
+  const reasons=Object.entries(dl.by_reason||{}).slice(0,7).map(([k,v])=>`<div class="reason"><span>${k}</span><strong>${v}</strong></div>`).join('');
+  $('decisionPanel').innerHTML=`<div class="mrow"><span>Total eventos</span><strong>${dl.total||0}</strong></div>
+    <div class="mrow"><span>Ultimo trade/sinal</span><strong>${(dl.last_trade_ts||'N/A').slice(0,19)}</strong></div>
+    ${reasons||'<div class="empty2" style="padding:8px">Sem decisoes ainda</div>'}`;
+}
+function buildChips(){
+  const wrap=$('chips');const cities=['all',...Object.keys(D.city_stats)];
+  const cur=[...wrap.querySelectorAll('.chip')].map(b=>b.dataset.c);
+  if(!_firstRender&&cur.join(',')=== cities.join(','))return;
+  wrap.innerHTML='';
+  cities.forEach(c=>{
+    const b=document.createElement('button');b.className='chip'+(c===aC?' on':'');
+    b.dataset.c=c;b.textContent=c==='all'?'Todas':c;
+    b.onclick=()=>{aC=c;[...wrap.querySelectorAll('.chip')].forEach(x=>x.classList.remove('on'));b.classList.add('on');cityChart();tables()};
+    wrap.appendChild(b);
+  });
+}
+function setR(el,r){aR=r;document.querySelectorAll('.rbt').forEach(b=>b.className='rbt');el.className='rbt '+(r==='all'?'ra':r==='WIN'?'rw':'rl');tables()}
+const SC={x:{grid:{color:'rgba(0,180,255,.04)'},ticks:{color:'#2a4a6a',font:{size:9}}},y:{grid:{color:'rgba(0,180,255,.04)'},ticks:{color:'#2a4a6a',font:{size:9}}}};
+function equity(){
+  const eq=D.equity_curve;
+  mkC('eqC',{type:'line',data:{labels:eq.map(p=>p.date),datasets:[{data:eq.map(p=>p.balance),borderColor:'#00d4ff',backgroundColor:'rgba(0,212,255,.15)',fill:true,tension:.4,
+    pointRadius:eq.map((_,i)=>i===eq.length-1?5:2),pointBackgroundColor:eq.map(p=>p.result==='WIN'?'#00ff88':'#ff2d55'),pointBorderColor:'#010810',pointBorderWidth:2,borderWidth:2}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' $'+c.parsed.y.toFixed(2)}}},
+      scales:{x:{...SC.x,ticks:{...SC.x.ticks,maxTicksLimit:8,maxRotation:0}},y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>'$'+v.toFixed(0)}}}}});
+}
+function drawdown(){
+  const dc=D.drawdown_curve||[];
+  mkC('ddC',{type:'line',data:{labels:dc.map(p=>p.date),datasets:[{data:dc.map(p=>p.dd),borderColor:'#ff2d55',backgroundColor:'rgba(255,45,85,.2)',fill:true,tension:.3,pointRadius:0,borderWidth:1.5}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{...SC.x,ticks:{...SC.x.ticks,maxTicksLimit:6,maxRotation:0}},y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>v+'%'},reverse:true}}}});
+}
+function heatmap(){
+  const mx=D.city_heatmap||{};const dates=D.heatmap_dates||[];
+  const cities=Object.keys(mx);if(!cities.length||!dates.length)return;
+  const cW=30,cH=19,lW=108,hH=48,pd=3;
+  const W=lW+dates.length*(cW+pd)+16,H=hH+cities.length*(cH+pd)+8;
+  const cv=$('hmcanvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
+  ctx.font='9px JetBrains Mono';ctx.fillStyle='#2a4a6a';
+  dates.forEach((d,i)=>{
+    const x=lW+i*(cW+pd)+cW/2;ctx.save();ctx.translate(x,hH-2);ctx.rotate(-Math.PI/3.5);ctx.fillText(d.slice(5),0,0);ctx.restore();
+  });
+  cities.forEach((city,ci)=>{
+    const y=hH+ci*(cH+pd);
+    ctx.font='10px JetBrains Mono';ctx.fillStyle='#7ab4d0';ctx.textAlign='right';
+    ctx.fillText(city.length>13?city.slice(0,13):city,lW-5,y+cH/2+3);ctx.textAlign='left';
+    dates.forEach((d,di)=>{
+      const x=lW+di*(cW+pd);const cell=(mx[city]||{})[d];
+      if(!cell){ctx.fillStyle='rgba(0,180,255,.03)';ctx.beginPath();ctx.roundRect(x,y,cW,cH,2);ctx.fill()}
+      else{
+        const{w,l,o}=cell;
+        let col;
+        if(w>0&&l===0&&o===0)col=`rgba(0,255,136,${Math.min(.9,.5+w*.15)})`;
+        else if(l>0&&w===0&&o===0)col=`rgba(255,45,85,${Math.min(.9,.5+l*.15)})`;
+        else if(o>0&&w===0&&l===0)col='rgba(255,184,0,.6)';
+        else col='rgba(199,125,255,.6)';
+        ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,cW,cH,2);ctx.fill();
+        if(w+l+o>1){ctx.font='8px JetBrains Mono';ctx.fillStyle='rgba(255,255,255,.8)';ctx.textAlign='center';ctx.fillText(w+l+o,x+cW/2,y+cH/2+3);ctx.textAlign='left'}
+      }
+    });
+  });
+}
+function gauge(){
+  const wr=D.win_rate/100;const c=$('gchart');const ctx=c.getContext('2d');
+  ctx.clearRect(0,0,200,110);
+  const cx=100,cy=100,r=78;
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,2*Math.PI);ctx.strokeStyle='rgba(255,255,255,.04)';ctx.lineWidth=13;ctx.lineCap='round';ctx.stroke();
+  const col=wr>=.55?'#00ff88':wr>=.45?'#ffb800':'#ff2d55';
+  const g=ctx.createLinearGradient(cx-r,cy,cx+r,cy);g.addColorStop(0,'#00d4ff');g.addColorStop(1,col);
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+Math.PI*wr);ctx.strokeStyle=g;ctx.lineWidth=13;ctx.lineCap='round';ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+Math.PI*wr);ctx.strokeStyle=col;ctx.lineWidth=5;ctx.globalAlpha=.25;ctx.stroke();ctx.globalAlpha=1;
+  $('gnum').textContent=D.win_rate+'%';$('gnum').style.color=col;
+  $('gsub').textContent=D.wins+'W / '+D.losses+'L · '+D.total_closed+' fechados';
+}
+function cityChart(){
+  const cs=D.city_stats;
+  let entries=Object.entries(cs).filter(([c])=>aC==='all'||c===aC);entries.sort((a,b)=>b[1].pnl-a[1].pnl);
+  const v=entries.map(e=>e[1].pnl);
+  mkC('cchart',{type:'bar',data:{labels:entries.map(e=>e[0]),datasets:[{data:v,backgroundColor:v.map(x=>x>=0?'rgba(0,255,136,.6)':'rgba(255,45,85,.6)'),borderColor:v.map(x=>x>=0?'#00ff88':'#ff2d55'),borderWidth:1,borderRadius:3}]},
+    options:{indexAxis:'y',responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` $${c.parsed.x.toFixed(2)}`}}},
+      scales:{x:{...SC.x,ticks:{...SC.x.ticks,callback:v=>'$'+v.toFixed(0)}},y:{grid:{display:false},ticks:{color:'#b8d4f0',font:{size:10}}}}}});
+}
+function typeChart(){
+  const ts=D.type_stats||{};const types=Object.keys(ts);if(!types.length)return;
+  const p=types.map(t=>ts[t].pnl||0);
+  const wrs=types.map(t=>{const n=ts[t].wins+ts[t].losses;return n?Math.round(ts[t].wins/n*100):0});
+  mkC('tchart',{type:'bar',data:{labels:types.map((t,i)=>`${t} (${wrs[i]}% WR)`),datasets:[{data:p,backgroundColor:p.map(v=>v>=0?'rgba(0,255,136,.6)':'rgba(255,45,85,.6)'),borderColor:p.map(v=>v>=0?'#00ff88':'#ff2d55'),borderWidth:1,borderRadius:4}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` $${c.parsed.y.toFixed(2)}`}}},
+      scales:{x:{grid:{display:false},ticks:{color:'#b8d4f0',font:{size:10}}},y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>'$'+v.toFixed(0)}}}}});
+}
+function calibration(){
+  const cal=D.calibration||[];
+  mkC('calC',{type:'bar',data:{labels:cal.map(b=>b.label),datasets:[
+    {label:'Modelo',data:cal.map(b=>b.predicted),backgroundColor:'rgba(0,212,255,.2)',borderColor:'#00d4ff',borderWidth:1,borderRadius:3},
+    {label:'Real WR',data:cal.map(b=>b.actual),backgroundColor:'rgba(0,255,136,.5)',borderColor:'#00ff88',borderWidth:1,borderRadius:3}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:true,labels:{color:'#7ab4d0',font:{size:8},boxWidth:8}}},
+      scales:{x:SC.x,y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>v+'%'},min:0,max:100}}}});
+
+}
+function rollingWR(){
+  const eq=D.equity_curve||[];const rw=D.rolling_wr||[];
+  mkC('rwC',{type:'line',data:{labels:eq.map(p=>p.date),datasets:[
+    {data:rw,borderColor:'#c77dff',backgroundColor:'rgba(199,125,255,.08)',fill:true,tension:.4,pointRadius:0,borderWidth:2,spanGaps:true},
+    {data:eq.map(()=>52),borderColor:'rgba(255,184,0,.3)',borderDash:[4,4],borderWidth:1,pointRadius:0,fill:false}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false}},
+      scales:{x:{...SC.x,ticks:{...SC.x.ticks,maxTicksLimit:6,maxRotation:0}},y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>v+'%'},min:0,max:100}}}});
+}
+function edgeChart(){
+  const edges=(D.all_trades||[]).filter(t=>t.edge!=null).map(t=>Math.round(t.edge*100));
+  const bk={};edges.forEach(e=>{const b=Math.floor(e/5)*5;bk[b]=(bk[b]||0)+1});
+  const keys=Object.keys(bk).sort((a,b)=>+a-+b);
+  mkC('edC',{type:'bar',data:{labels:keys.map(k=>k+'%'),datasets:[{data:keys.map(k=>bk[k]),backgroundColor:'rgba(199,125,255,.55)',borderColor:'#c77dff',borderWidth:1,borderRadius:3}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:SC.x,y:SC.y}}});
+}
+function density(){
+  const td=D.trade_density||[];
+  mkC('dnC',{type:'bar',data:{labels:td.map(d=>d.date.slice(5)),datasets:[{data:td.map(d=>d.count),backgroundColor:'rgba(0,212,255,.45)',borderColor:'#00d4ff',borderWidth:1,borderRadius:3}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{...SC.x,ticks:{...SC.x.ticks,maxRotation:45}},y:SC.y}}});
+}
+function radar(){
+  const r=D.radar||{};
+  mkC('rdC',{type:'radar',data:{labels:['Win Rate','Profit Factor','Sharpe','Consistência','Edge Quality'],
+    datasets:[{data:[r.win_rate||0,r.profit_factor||0,r.sharpe||0,r.consistency||0,r.edge_quality||0],
+      backgroundColor:'rgba(0,212,255,.1)',borderColor:'#00d4ff',borderWidth:2,
+      pointBackgroundColor:'#00d4ff',pointRadius:4,pointHoverRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
+      scales:{r:{min:0,max:100,grid:{color:'rgba(0,180,255,.07)'},angleLines:{color:'rgba(0,180,255,.07)'},
+        pointLabels:{color:'#4a7090',font:{size:9,family:'JetBrains Mono'}},ticks:{display:false}}}}});
+}
+function scatter(){
+  const pts=D.scatter_trades||[];
+  const dates=[...new Set(pts.map(p=>p.x))].sort();
+  const di=Object.fromEntries(dates.map((d,i)=>[d,i]));
+  const wins=pts.filter(p=>p.result==='WIN').map(p=>({x:di[p.x],y:p.y,r:p.r,city:p.city,date:p.x}));
+  const losses=pts.filter(p=>p.result==='LOSS').map(p=>({x:di[p.x],y:p.y,r:p.r,city:p.city,date:p.x}));
+  mkC('scC',{type:'bubble',data:{datasets:[
+    {label:'WIN',data:wins,backgroundColor:'rgba(0,255,136,.5)',borderColor:'#00ff88',borderWidth:1},
+    {label:'LOSS',data:losses,backgroundColor:'rgba(255,45,85,.5)',borderColor:'#ff2d55',borderWidth:1}]},
+    options:{responsive:false,maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>`${c.raw.city}: ${c.raw.y>=0?'+':''}$${c.raw.y.toFixed(2)} (${c.raw.date})`}}},
+      scales:{x:{...SC.x,ticks:{...SC.x.ticks,callback:v=>dates[v]?dates[v].slice(5):''}},
+        y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>'$'+v.toFixed(0)}}}}});
+}
+function tables(){
+  const open=(D.open_trades||[]).filter(t=>aC==='all'||t.city===aC);
+  $('oC').textContent=open.length+' posições';
+  $('oBody').innerHTML=open.length?open.map(t=>{
+    const s=t.side||'YES';const pa=t.model_prob!=null?(s==='NO'?Math.round((1-t.model_prob)*100):Math.round(t.model_prob*100)):null;
+    const sc=s==='NO'?'var(--amber)':'var(--cyan)';const ep=Math.round((t.entry_price||t.market_price||0)*100);
+    const e=((t.edge||0)*100).toFixed(1);
+    const ex=t.paper_execution?'BOOK':'LEGACY';
+    const slip=t.slippage!=null?(t.slippage*100).toFixed(2)+'pp':'N/A';
+    const fill=t.fill_ratio!=null?(t.fill_ratio*100).toFixed(0)+'%':'N/A';
+    return`<tr><td><span class="ctag">${t.city||'—'}</span></td><td>${t.market_date||'—'}</td><td><b style="color:${sc}">${s}</b></td><td style="color:var(--amber)">${t.type||'—'}</td><td>$${(t.stake||0).toFixed(2)}</td>
+    <td><div class="pb"><div class="pbg"><div class="pbf" style="width:${pa||0}%;background:${sc}"></div></div>${pa!=null?pa+'%':'—'}</div></td>
+    <td>${ep}%</td><td class="${parseFloat(e)>=0?'bw':'bl'}">${parseFloat(e)>=0?'+':''}${e}%</td>
+    <td><span class="pill ${t.paper_execution?'ok':'warn'}">${ex}</span></td><td style="color:var(--muted);font-size:10px">${slip} / ${fill}</td>
+    <td style="color:var(--muted);font-size:10px">${(t.question||'').substring(0,46)}…</td></tr>`;
+  }).join(''):'<tr><td colspan="11" class="empty2">Nenhuma posição aberta</td></tr>';
+  const closed=(D.closed_trades||[]).filter(t=>{
+    if(aC!=='all'&&t.city!==aC)return false;
+    if(aR==='all'||aR==='OPEN')return true;return t.result===aR;
+  });
+  $('cC').textContent=closed.length+' trades';
+  $('cBody').innerHTML=closed.length?closed.map(t=>{
+    const iw=t.result==='WIN';const pnl=t.pnl||0;const s=t.side||'YES';
+    const pa=t.model_prob!=null?(s==='NO'?Math.round((1-t.model_prob)*100):Math.round(t.model_prob*100)):null;
+    const sc=s==='NO'?'var(--amber)':'var(--cyan)';const ep=Math.round((t.entry_price||t.market_price||0)*100);
+    return`<tr><td style="font-size:15px;${iw?'color:var(--green);text-shadow:0 0 6px rgba(0,255,136,.5)':'color:var(--red)'}">${iw?'✓':'✗'}</td>
+    <td><span class="ctag">${t.city||'—'}</span></td><td>${t.market_date||'—'}</td><td><b style="color:${sc}">${s}</b></td>
+    <td style="color:var(--muted)">${t.type||''} ${t.target||''}°${t.unit||'C'}</td><td>$${(t.stake||0).toFixed(2)}</td>
+    <td style="font-weight:700;${pnl>=0?'color:var(--green);text-shadow:0 0 5px rgba(0,255,136,.4)':'color:var(--red)'}">${pnl>=0?'+':''}$${Math.abs(pnl).toFixed(2)}</td>
+    <td>${pa!=null?pa+'%':'—'}</td><td>${ep}%</td>
+    <td style="color:var(--cyan)">${t.real_temp_c!=null?t.real_temp_c.toFixed(1)+'°C':'—'}</td></tr>`;
+  }).join(''):'<tr><td colspan="10" class="empty2">Nenhum trade fechado</td></tr>';
+}
+const CC={'New York':[40.71,-74.01],'London':[51.51,-0.13],'Paris':[48.86,2.35],'Hong Kong':[22.32,114.17],'Tokyo':[35.68,139.65],'Seoul':[37.57,126.98],'Beijing':[39.90,116.41],'São Paulo':[-23.55,-46.63],'Milan':[45.46,9.19],'Los Angeles':[34.05,-118.24],'Houston':[29.76,-95.37],'Austin':[30.27,-97.74],'Denver':[39.74,-104.99],'Seattle':[47.61,-122.33],'Chicago':[41.88,-87.63],'Phoenix':[33.45,-112.07],'Miami':[25.76,-80.19],'Atlanta':[33.75,-84.39],'Boston':[42.36,-71.06],'Toronto':[43.65,-79.38],'Madrid':[40.42,-3.70],'Mexico City':[19.43,-99.13]};
+let gS,gCam,gR,gG,gGr,gDr=false,gPr={x:0,y:0},gAR=true,gMk={},gRc,gMv,gPh=0;
+function ll2v(la,lo,r){const p=(90-la)*Math.PI/180,t=(lo+180)*Math.PI/180;return new THREE.Vector3(-r*Math.sin(p)*Math.cos(t),r*Math.cos(p),r*Math.sin(p)*Math.sin(t))}
+function initGlobe(){
+  const wrap=$('gwrap');const W=wrap.offsetWidth||wrap.clientWidth||300;const H=wrap.offsetHeight||wrap.clientHeight||300;
+  gS=new THREE.Scene();gCam=new THREE.PerspectiveCamera(40,W/H,.1,100);gCam.position.z=5.8;
+  gR=new THREE.WebGLRenderer({canvas:$('gcanvas'),antialias:true,alpha:true});
+  gR.setSize(W,H);gR.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  gS.add(new THREE.AmbientLight(0x0a1a3a,1));
+  const dl1=new THREE.DirectionalLight(0x0055cc,1.2);dl1.position.set(6,4,6);gS.add(dl1);
+  const dl2=new THREE.DirectionalLight(0x00aaff,.5);dl2.position.set(-4,-2,-4);gS.add(dl2);
+  gG=new THREE.Mesh(new THREE.SphereGeometry(2,64,64),new THREE.MeshPhongMaterial({color:0x031320,emissive:0x010812,specular:0x004499,shininess:60}));gS.add(gG);
+  gGr=new THREE.Mesh(new THREE.SphereGeometry(2.005,32,16),new THREE.MeshBasicMaterial({color:0x00d4ff,wireframe:true,transparent:true,opacity:.04}));gS.add(gGr);
+  [0,Math.PI/2].forEach(rx=>{const m=new THREE.Mesh(new THREE.TorusGeometry(2.015,.002,8,128),new THREE.MeshBasicMaterial({color:0x00d4ff,transparent:true,opacity:.2}));m.rotation.x=rx;gS.add(m);});
+  [[2.18,.1],[2.32,.04]].forEach(([r,o])=>{gS.add(new THREE.Mesh(new THREE.SphereGeometry(r,32,32),new THREE.MeshPhongMaterial({color:0x0033aa,emissive:0x001133,transparent:true,opacity:o,side:THREE.BackSide})));});
+  const cv=$('gcanvas');
+  cv.addEventListener('mousedown',e=>{gDr=true;gAR=false;gPr={x:e.clientX,y:e.clientY}});
+  cv.addEventListener('mousemove',e=>{
+    if(gDr){const dx=e.clientX-gPr.x,dy=e.clientY-gPr.y;gG.rotation.y+=dx*.004;gG.rotation.x+=dy*.004;gGr.rotation.copy(gG.rotation);gPr={x:e.clientX,y:e.clientY}}
+    ghover(e,cv);
+  });
+  cv.addEventListener('mouseup',()=>gDr=false);
+  cv.addEventListener('mouseleave',()=>{gDr=false;$('gtip').style.display='none'});
+  cv.addEventListener('touchstart',e=>{gDr=true;gAR=false;gPr={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
+  cv.addEventListener('touchmove',e=>{if(!gDr)return;const dx=e.touches[0].clientX-gPr.x,dy=e.touches[0].clientY-gPr.y;gG.rotation.y+=dx*.004;gG.rotation.x+=dy*.004;gGr.rotation.copy(gG.rotation);gPr={x:e.touches[0].clientX,y:e.touches[0].clientY};},{passive:true});
+  cv.addEventListener('touchend',()=>gDr=false);
+  window.addEventListener('resize',()=>{const nw=wrap.offsetWidth||wrap.clientWidth;const nh=wrap.offsetHeight||wrap.clientHeight;gCam.aspect=nw/nh;gCam.updateProjectionMatrix();gR.setSize(nw,nh)});
+  ganimate();
+}
+function ghover(e,cv){
+  if(!gRc){gRc=new THREE.Raycaster();gMv=new THREE.Vector2()}
+  const rc=cv.getBoundingClientRect();gMv.x=((e.clientX-rc.left)/rc.width)*2-1;gMv.y=-((e.clientY-rc.top)/rc.height)*2+1;
+  gRc.setFromCamera(gMv,gCam);
+  const meshes=Object.values(gMk).flatMap(m=>m.hits||[]);
+  const hits=gRc.intersectObjects(meshes);const tip=$('gtip');
+  if(hits.length){
+    const city=hits[0].object.userData.city;const s=(D.city_stats||{})[city]||{};
+    const wr=s.wins+s.losses>0?Math.round(s.wins/(s.wins+s.losses)*100):null;
+    tip.style.display='block';tip.style.left=(e.clientX-cv.getBoundingClientRect().left+14)+'px';tip.style.top=(e.clientY-cv.getBoundingClientRect().top-10)+'px';
+    tip.innerHTML=`<strong>${city}</strong>
+      <div class="gs"><span>Wins</span><span style="color:var(--green)">${s.wins||0}</span></div>
+      <div class="gs"><span>Losses</span><span style="color:var(--red)">${s.losses||0}</span></div>
+      ${s.open?`<div class="gs"><span>Abertos</span><span style="color:var(--amber)">${s.open}</span></div>`:''}
+      <div class="gs"><span>PnL</span><span style="color:${(s.pnl||0)>=0?'var(--green)':'var(--red)'}">${(s.pnl||0)>=0?'+':''}$${Math.abs(s.pnl||0).toFixed(2)}</span></div>
+      ${wr!==null?`<div class="gs"><span>Win Rate</span><span style="color:var(--cyan)">${wr}%</span></div>`:''}`;
+  }else tip.style.display='none';
+}
+function ganimate(){requestAnimationFrame(ganimate);if(gAR){gG.rotation.y+=.0017;gGr.rotation.copy(gG.rotation);Object.values(gMk).forEach(m=>{if(m.pivot)m.pivot.rotation.y+=.0017})}
+  gPh+=.04;Object.values(gMk).forEach(m=>{if(m.ring){const sc=1+.18*Math.sin(gPh+m.ph);m.ring.scale.set(sc,sc,sc);m.ring.material.opacity=.22+.18*Math.sin(gPh+m.ph)}if(m.halo)m.halo.material.opacity=.08+.06*Math.sin(gPh*.7+m.ph);if(m.beam)m.beam.material.opacity=.28+.18*Math.sin(gPh*1.3+m.ph);});gR.render(gS,gCam);}
+function globe(){
+  if(!gS){initGlobe();return}
+  const cs=D.city_stats||{};
+  Object.values(gMk).forEach(m=>{if(m.pivot)gS.remove(m.pivot)});gMk={};
+  Object.entries(CC).forEach(([city,[la,lo]])=>{
+    const s=cs[city];if(!s)return;
+    const tot=s.wins+s.losses+s.open;if(!tot)return;
+    const pos=ll2v(la,lo,2);const pnl=s.pnl||0;
+    const col=pnl>5?0x00ff88:pnl>0?0x00d4ff:pnl<-2?0xff2d55:0xffb800;
+    const sz=.04+Math.min(.1,tot*.006);
+    const pivot=new THREE.Object3D();pivot.rotation.copy(gG.rotation);gS.add(pivot);
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(sz,10,10),new THREE.MeshPhongMaterial({color:col,emissive:col,emissiveIntensity:.7}));
+    dot.position.copy(pos);dot.userData.city=city;pivot.add(dot);
+    const bH=.1+sz*2;const bGeo=new THREE.CylinderGeometry(.002,.007,bH,6);
+    const beam=new THREE.Mesh(bGeo,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.4}));
+    const bPos=pos.clone().multiplyScalar(1+bH/4);beam.position.copy(bPos);beam.lookAt(new THREE.Vector3(0,0,0));beam.rotateX(Math.PI/2);pivot.add(beam);
+    const halo=new THREE.Mesh(new THREE.SphereGeometry(sz*2.5,10,10),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.1,side:THREE.BackSide}));
+    halo.position.copy(pos);pivot.add(halo);
+    let ring=null;
+    if(s.open>0){ring=new THREE.Mesh(new THREE.RingGeometry(sz*1.8,sz*2.4,24),new THREE.MeshBasicMaterial({color:0xffb800,side:THREE.DoubleSide,transparent:true,opacity:.35}));ring.position.copy(pos);ring.lookAt(new THREE.Vector3(0,0,0));pivot.add(ring);}
+    gMk[city]={pivot,hits:[dot],ring,halo,beam,ph:Math.random()*Math.PI*2};
+  });
+}
+window.addEventListener('load',()=>{setTimeout(()=>{if(D)globe();else initGlobe();},50)});
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: weather-quant-simulador
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python iniciar.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: TRADING_ENABLED
+        value: "0"
+      - key: PAPER_EXECUTION_REQUIRED
+        value: "1"
+      - key: PERSISTENCE_MODE
+        value: local

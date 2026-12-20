@@ -1,0 +1,353 @@
+[
+  {
+    "slug": "new-york",
+    "display": "New York",
+    "lat": 40.7128,
+    "lon": -74.006,
+    "station_lat": 40.7769,
+    "station_lon": -73.874,
+    "station_note": "Polymarket/Wunderground: LaGuardia Airport Station (KLGA)",
+    "tz": "America/New_York",
+    "aliases": [
+      "nyc",
+      "new-york",
+      "new-york-city"
+    ],
+    "active": true,
+    "station_icao": "KLGA"
+  },
+  {
+    "slug": "london",
+    "display": "London",
+    "lat": 51.5074,
+    "lon": -0.1278,
+    "station_lat": 51.5053,
+    "station_lon": 0.0553,
+    "station_note": "Polymarket/Wunderground: London City Airport Station (EGLC)",
+    "tz": "Europe/London",
+    "aliases": [
+      "london"
+    ],
+    "active": true,
+    "station_icao": "EGLC"
+  },
+  {
+    "slug": "paris",
+    "display": "Paris",
+    "lat": 48.8566,
+    "lon": 2.3522,
+    "station_lat": 48.9694,
+    "station_lon": 2.4414,
+    "station_note": "Polymarket/Wunderground: Paris-Le Bourget Airport Station (LFPB)",
+    "tz": "Europe/Paris",
+    "aliases": [
+      "paris"
+    ],
+    "active": true,
+    "station_icao": "LFPB"
+  },
+  {
+    "slug": "hong-kong",
+    "display": "Hong Kong",
+    "lat": 22.3193,
+    "lon": 114.1694,
+    "station_lat": null,
+    "station_lon": null,
+    "station_note": "Hong Kong Observatory (sem coordenadas confirmadas)",
+    "tz": "Asia/Hong_Kong",
+    "aliases": [
+      "hong-kong",
+      "hongkong"
+    ],
+    "active": false,
+    "inactive_reason": "erro medio historico de 11C (ver station_data.UNRELIABLE_CITIES)",
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-hong-kong-on-september-29-2026"
+  },
+  {
+    "slug": "tokyo",
+    "display": "Tokyo",
+    "lat": 35.6762,
+    "lon": 139.6503,
+    "station_lat": 35.553,
+    "station_lon": 139.781,
+    "station_note": "Polymarket: Tokyo/Haneda Intl (RJTT)",
+    "tz": "Asia/Tokyo",
+    "aliases": [
+      "tokyo"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-tokyo-on-july-29-2026",
+    "station_icao": "RJTT"
+  },
+  {
+    "slug": "seoul",
+    "display": "Seoul",
+    "lat": 37.5665,
+    "lon": 126.978,
+    "station_lat": 37.4602,
+    "station_lon": 126.4407,
+    "station_note": "Polymarket/Wunderground: Incheon Intl Airport Station (RKSI)",
+    "tz": "Asia/Seoul",
+    "aliases": [
+      "seoul"
+    ],
+    "active": true,
+    "station_icao": "RKSI"
+  },
+  {
+    "slug": "beijing",
+    "display": "Beijing",
+    "lat": 39.9042,
+    "lon": 116.4074,
+    "station_lat": 40.082,
+    "station_lon": 116.603,
+    "station_note": "Polymarket: Beijing Intl (ZBAA)",
+    "tz": "Asia/Shanghai",
+    "aliases": [
+      "beijing"
+    ],
+    "active": false,
+    "inactive_reason": "erro medio historico de 25.5C (ver station_data.UNRELIABLE_CITIES)",
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-beijing-on-september-5-2026",
+    "station_icao": "ZBAA"
+  },
+  {
+    "slug": "sao-paulo",
+    "display": "São Paulo",
+    "lat": -23.5505,
+    "lon": -46.6333,
+    "station_lat": -23.432,
+    "station_lon": -46.469,
+    "station_note": "Polymarket: Sao Paulo Intl (SBGR)",
+    "tz": "America/Sao_Paulo",
+    "aliases": [
+      "sao-paulo",
+      "são-paulo"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-sao-paulo-on-june-25-2026",
+    "station_icao": "SBGR"
+  },
+  {
+    "slug": "milan",
+    "display": "Milan",
+    "lat": 45.4642,
+    "lon": 9.19,
+    "station_lat": 45.6306,
+    "station_lon": 8.7281,
+    "station_note": "Polymarket/Wunderground: Malpensa Intl Airport Station (LIMC)",
+    "tz": "Europe/Rome",
+    "aliases": [
+      "milan"
+    ],
+    "active": true,
+    "station_icao": "LIMC"
+  },
+  {
+    "slug": "los-angeles",
+    "display": "Los Angeles",
+    "lat": 34.0522,
+    "lon": -118.2437,
+    "station_lat": 33.93817,
+    "station_lon": -118.3866,
+    "station_note": "Polymarket: Los Angeles Intl (KLAX)",
+    "tz": "America/Los_Angeles",
+    "aliases": [
+      "los-angeles",
+      "la"
+    ],
+    "active": false,
+    "inactive_reason": "gap medio de +12.3F entre o ponto de grade do centro e a temperatura implicita nos precos (12 dias, min +4.0 max +18.7). Reativar apenas com station_lat/station_lon da estacao de resolucao.",
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-los-angeles-on-october-21-2026",
+    "station_icao": "KLAX"
+  },
+  {
+    "slug": "houston",
+    "display": "Houston",
+    "lat": 29.7604,
+    "lon": -95.3698,
+    "station_lat": 29.64582,
+    "station_lon": -95.28214,
+    "station_note": "Polymarket: Houston/Hobby Arpt (KHOU)",
+    "tz": "America/Chicago",
+    "aliases": [
+      "houston"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-houston-on-july-27-2026",
+    "station_icao": "KHOU"
+  },
+  {
+    "slug": "austin",
+    "display": "Austin",
+    "lat": 30.2672,
+    "lon": -97.7431,
+    "station_lat": 30.1831,
+    "station_lon": -97.68063,
+    "station_note": "Polymarket: Austin/Bergstrom Intl (KAUS)",
+    "tz": "America/Chicago",
+    "aliases": [
+      "austin"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-austin-on-august-22-2026",
+    "station_icao": "KAUS"
+  },
+  {
+    "slug": "denver",
+    "display": "Denver",
+    "lat": 39.7392,
+    "lon": -104.9903,
+    "station_lat": 39.713,
+    "station_lon": -104.758,
+    "station_note": "Polymarket: Buckley SFB (KBKF)",
+    "tz": "America/Denver",
+    "aliases": [
+      "denver"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-denver-on-september-19-2026",
+    "station_icao": "KBKF"
+  },
+  {
+    "slug": "seattle",
+    "display": "Seattle",
+    "lat": 47.6062,
+    "lon": -122.3321,
+    "station_lat": 47.4502,
+    "station_lon": -122.3088,
+    "station_note": "Polymarket/Wunderground: Seattle-Tacoma International Airport Station (KSEA)",
+    "tz": "America/Los_Angeles",
+    "aliases": [
+      "seattle"
+    ],
+    "active": true,
+    "station_icao": "KSEA"
+  },
+  {
+    "slug": "chicago",
+    "display": "Chicago",
+    "lat": 41.8781,
+    "lon": -87.6298,
+    "station_lat": 41.96017,
+    "station_lon": -87.93161,
+    "station_note": "Polymarket: Chicago/O'Hare Intl (KORD)",
+    "tz": "America/Chicago",
+    "aliases": [
+      "chicago"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-chicago-on-july-12-2026",
+    "station_icao": "KORD"
+  },
+  {
+    "slug": "phoenix",
+    "display": "Phoenix",
+    "lat": 33.4484,
+    "lon": -112.074,
+    "station_lat": 33.42779,
+    "station_lon": -112.00366,
+    "station_note": "Polymarket: Phoenix/Sky Harbor Intl (KPHX)",
+    "tz": "America/Phoenix",
+    "aliases": [
+      "phoenix"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-phoenix-on-december-5",
+    "station_icao": "KPHX"
+  },
+  {
+    "slug": "miami",
+    "display": "Miami",
+    "lat": 25.7617,
+    "lon": -80.1918,
+    "station_lat": 25.7959,
+    "station_lon": -80.287,
+    "station_note": "Polymarket/Wunderground: Miami Intl Airport Station (KMIA)",
+    "tz": "America/New_York",
+    "aliases": [
+      "miami"
+    ],
+    "active": true,
+    "station_icao": "KMIA"
+  },
+  {
+    "slug": "atlanta",
+    "display": "Atlanta",
+    "lat": 33.749,
+    "lon": -84.388,
+    "station_lat": 33.62972,
+    "station_lon": -84.44223,
+    "station_note": "Polymarket: Atlanta/Hartsfield-Jackson Intl (KATL)",
+    "tz": "America/New_York",
+    "aliases": [
+      "atlanta"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-atlanta-on-july-27-2026",
+    "station_icao": "KATL"
+  },
+  {
+    "slug": "boston",
+    "display": "Boston",
+    "lat": 42.3601,
+    "lon": -71.0589,
+    "station_lat": null,
+    "station_lon": null,
+    "station_note": "[CONFIRMAR] estacao de resolucao do mercado",
+    "tz": "America/New_York",
+    "aliases": [
+      "boston"
+    ],
+    "active": false,
+    "inactive_reason": "Estação de temperatura ainda não confirmada."
+  },
+  {
+    "slug": "toronto",
+    "display": "Toronto",
+    "lat": 43.6532,
+    "lon": -79.3832,
+    "station_lat": 43.679,
+    "station_lon": -79.629,
+    "station_note": "Polymarket: Toronto/Pearson Intl (CYYZ)",
+    "tz": "America/Toronto",
+    "aliases": [
+      "toronto"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-toronto-on-october-21-2026",
+    "station_icao": "CYYZ"
+  },
+  {
+    "slug": "madrid",
+    "display": "Madrid",
+    "lat": 40.4168,
+    "lon": -3.7038,
+    "station_lat": 40.4722,
+    "station_lon": -3.5608,
+    "station_note": "Polymarket/Wunderground: Adolfo Suarez Madrid-Barajas Airport Station (LEMD)",
+    "tz": "Europe/Madrid",
+    "aliases": [
+      "madrid"
+    ],
+    "active": true,
+    "station_icao": "LEMD"
+  },
+  {
+    "slug": "mexico-city",
+    "display": "Mexico City",
+    "lat": 19.4326,
+    "lon": -99.1332,
+    "station_lat": 19.436,
+    "station_lon": -99.072,
+    "station_note": "Polymarket: Mexico City Intl (MMMX)",
+    "tz": "America/Mexico_City",
+    "aliases": [
+      "mexico-city",
+      "mexico city"
+    ],
+    "active": true,
+    "station_reference": "https://polymarket.com/event/highest-temperature-in-mexico-city-on-july-17-2026",
+    "station_icao": "MMMX"
+  }
+]

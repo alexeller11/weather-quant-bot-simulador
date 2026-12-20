@@ -1,0 +1,35 @@
+name: Testes do simulador
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      check_open_book:
+        description: Conferir um livro público de temperatura sem gravar posição
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TRADING_ENABLED: '0'
+      PERSISTENCE_MODE: local
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover
+      - name: Verify an open temperature market and a public book in memory
+        if: inputs.check_open_book
+        run: python -m unittest -v test_integrity.TestPublicBook
+        env:
+          TEST_OPEN_BOOK: '1'
