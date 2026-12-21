@@ -11,7 +11,9 @@ antigos (`from risk import MIN_EDGE_NO`).
 """
 
 import logging
+import math
 import time
+from datetime import datetime, timezone
 
 from config import (
     KELLY_FRACTION,
@@ -49,17 +51,31 @@ from analytics.storage import load_health
 logger = logging.getLogger(__name__)
 
 
-def consecutive_losses(history: list) -> int:
+def _closing_time(t):
+    """Compara instantes em UTC, inclusive se a origem usa outro fuso."""
+    try:
+        dt = datetime.fromisoformat(str(t.get("exit_time") or "").replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _loss_streak(history):
+    settled = [(ts, t["result"]) for t in history if t.get("result") in ("WIN", "LOSS")
+               and (ts := _closing_time(t)) is not None]
+    settled.sort(key=lambda pair: pair[0])
     count = 0
-    for t in reversed(history):
-        result = t.get("result")
-        if result == "OPEN":
-            continue
-        if result == "LOSS":
-            count += 1
-        else:
+    for _, result in reversed(settled):
+        if result != "LOSS":
             break
-    return count
+        count += 1
+    return count, settled[-1][0].timestamp() if count else 0.0
+
+
+def consecutive_losses(history: list) -> int:
+    return _loss_streak(history)[0]
 
 
 def dynamic_kelly_fraction(history: list) -> float:
@@ -390,79 +406,24 @@ def event_headroom(open_trades: list, city: str, market_date: str) -> float:
     return max(0.0, MAX_EVENT_EXPOSURE - used)
 
 
-def city_trading_cooldown(history: list, city: str) -> tuple:
-    """
-    Bloqueia novas entradas PARA UMA CIDADE após sequência de perdas.
-    """
-    city_history = [t for t in history if (t.get("city", "") or "").strip().lower() == city.strip().lower()]
-    consec = consecutive_losses(city_history)
-    if consec < 3:
+def _cooldown(history, scope):
+    count, last = _loss_streak(history)
+    if count < 3:
         return False, ""
-
-    now = time.time()
-    last_exit = 0.0
-    for t in reversed(city_history):
-        if t.get("result") != "OPEN":
-            ts_str = t.get("exit_time") or t.get("entry_time") or ""
-            try:
-                from datetime import datetime, timezone
-                dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-                last_exit = dt.timestamp()
-            except Exception:
-                pass
-            break
-
-    cooldown_secs = {3: 2*3600, 4: 4*3600}.get(consec, 12*3600)
-    if now - last_exit < cooldown_secs:
-        hours_left = (cooldown_secs - (now - last_exit)) / 3600
-        return True, f"cooldown cidade: {consec} perdas, aguarde {hours_left:.1f}h"
+    hours = {3: 2, 4: 4}.get(count, 12)
+    remaining = hours * 3600 - (time.time() - last)
+    if remaining > 0:
+        return True, f"{scope} após {count} perdas consecutivas, aguarde {remaining / 3600:.1f}h"
     return False, ""
+
+
+def city_trading_cooldown(history: list, city: str) -> tuple:
+    subset = [t for t in history if (t.get("city") or "").strip().lower() == city.strip().lower()]
+    return _cooldown(subset, "cooldown cidade")
 
 
 def trading_cooldown(history: list) -> tuple:
-    """
-    Bloqueia novas entradas após sequência de perdas consecutivas.
-
-    - 3 perdas seguidas → cooldown de 2 horas
-    - 4 perdas seguidas → cooldown de 4 horas
-    - 5+ perdas seguidas → cooldown de 12 horas
-    - Um WIN quebra a sequência (zera o contador)
-    - Um WIN recente (último trade) também bloqueia alerta
-
-    Returns (bool blocked, str motivo).
-    """
-    consec = consecutive_losses(history)
-    if consec < 3:
-        return False, ""
-
-    now = time.time()
-    last_exit = 0.0
-    for t in reversed(history):
-        if t.get("result") != "OPEN":
-            ts_str = t.get("exit_time") or t.get("entry_time") or ""
-            try:
-                from datetime import datetime, timezone
-                dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-                last_exit = dt.timestamp()
-            except Exception:
-                pass
-            break
-
-    if consec == 3:
-        cooldown_secs = 2 * 3600
-        label = "3"
-    elif consec == 4:
-        cooldown_secs = 4 * 3600
-        label = "4"
-    else:
-        cooldown_secs = 12 * 3600
-        label = f"{consec}"
-
-    if now - last_exit < cooldown_secs:
-        hours_left = (cooldown_secs - (now - last_exit)) / 3600
-        return True, f"cooldown: {label} perdas consecutivas, aguarde {hours_left:.1f}h"
-
-    return False, ""
+    return _cooldown(history, "cooldown")
 
 
 def risk_limits_ok(
@@ -475,24 +436,32 @@ def risk_limits_ok(
 
     Regras:
     - Perda líquida diária (UTC) não pode exceder MAX_DAILY_LOSS.
-    - Se saldo cair abaixo de start_balance, perda acumulada bloqueia.
+    - Saldo inferior à metade do valor inicial bloqueia novas entradas.
 
     Returns (bool ok, str motivo).
     """
-    from datetime import datetime, timezone
     from config import MAX_DAILY_LOSS
 
-    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    daily_loss = 0.0
+    if not all(math.isfinite(v) and v > 0 for v in (balance, start_balance, MAX_DAILY_LOSS)):
+        return False, "limites financeiros inválidos"
+    today = datetime.now(timezone.utc).date()
+    realized = []
     for t in history:
-        if t.get("result") != "OPEN":
-            ts = t.get("exit_time") or t.get("entry_time") or ""
-            if today_str in ts:
-                daily_loss += float(t.get("pnl", 0.0))
-
-    if daily_loss < -MAX_DAILY_LOSS:
+        if t.get("result") not in ("WIN", "LOSS"):
+            continue
+        end = _closing_time(t)
+        if end and end.date() == today:
+            try:
+                pnl = float(t["pnl"])
+            except (TypeError, ValueError, KeyError, OverflowError):
+                return False, "resultado diário indisponível"
+            if not math.isfinite(pnl):
+                return False, "resultado diário inválido"
+            realized.append(pnl)
+    daily_loss = round(math.fsum(realized), 4)
+    if daily_loss <= -MAX_DAILY_LOSS:
         return False, (
-            f"diario: perda ${abs(daily_loss):.2f} excede limiar "
+            f"diario: perda ${abs(daily_loss):.2f} atinge limiar "
             f"${MAX_DAILY_LOSS:.2f}"
         )
 
@@ -503,7 +472,30 @@ def risk_limits_ok(
     return True, "ok"
 
 
-# ── Distância à borda mais próxima ───────────────────────────────
+# ── Limites na gravação ───────────────────────────────────────
+
+def allows_paper_debit(data, trade):
+    """Reconfere os limites sob o mesmo lock que desconta o valor."""
+    from strategy import paper_capital
+
+    history = data.get("history", [])
+    opened = [t for t in history if t.get("result") == "OPEN"]
+    try:
+        stake = float(trade["stake"])
+        cash = float(data["balance"])
+        start = float(data.get("start_balance", cash))
+        capital = paper_capital(data)
+        used = math.fsum(float(t["stake"]) for t in opened)
+        city, date = trade.get("city", ""), trade.get("market_date", "")
+        cap = min(MAX_POSITION, capital["available"], exposure_headroom(used),
+                  event_headroom(opened, city, date))
+        return (0 < stake <= cap + 1e-9 and len(opened) < MAX_OPEN_TRADES
+                and risk_limits_ok(history, cash, start)[0]
+                and capital["available"] >= capital["base"] * .5
+                and not trading_cooldown(history)[0] and not city_trading_cooldown(history, city)[0])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+
 
 def _nearest_edge_distance(
     forecast_temp: float,

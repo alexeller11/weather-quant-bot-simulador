@@ -308,7 +308,7 @@ def _get_forecast_met_no(city_slug, forecast_day):
                     continue
                 details = item.get("data", {}).get("instant", {}).get("details", {})
                 temp = details.get("air_temperature")
-                if temp is not None:
+                if temp is not None and not isinstance(temp, bool) and math.isfinite(float(temp)):
                     temps.append(float(temp))
             except Exception:
                 continue
@@ -328,6 +328,21 @@ def _get_forecast_met_no(city_slug, forecast_day):
     except Exception as e:
         logger.warning(f"[forecast] {city_slug}: fallback MET Norway erro: {e}")
         return None, None
+
+
+def daily_max_c(data, target_day):
+    """Exige um valor finito e um único registro para o dia civil pedido."""
+    daily = data.get("daily") or {}
+    unit = (data.get("daily_units") or {}).get("temperature_2m_max")
+    days, temps = daily.get("time"), daily.get("temperature_2m_max")
+    if (unit not in (None, "°C", "C") or not isinstance(days, list)
+            or not isinstance(temps, list) or len(days) != len(temps)
+            or days.count(target_day) != 1):
+        raise ValueError("Dia ou unidade de temperatura ambíguos")
+    value = temps[days.index(target_day)]
+    if value is None or isinstance(value, bool) or not math.isfinite(float(value)):
+        raise ValueError("Máxima diária inválida")
+    return float(value)
 
 
 def get_forecast(city_slug, forecast_day=1):
@@ -382,15 +397,7 @@ def get_forecast(city_slug, forecast_day=1):
 
         data = r.json()
 
-        daily = data.get("daily", {})
-        dates = daily.get("time", [])
-        temps = daily.get("temperature_2m_max", [])
-        if not isinstance(dates, list) or dates.count(target_day) != 1 or len(dates) != len(temps):
-            logger.warning("[forecast] %s sem previsão inequívoca para %s", city_slug, target_day)
-            return None, None
-        forecast_c = float(temps[dates.index(target_day)])
-        if not math.isfinite(forecast_c):
-            return None, None
+        forecast_c = daily_max_c(data, target_day)
 
         # Sigma base por horizonte apenas.
         # Ajustes por cidade sao feitos pelo SigmaCalibrator em model.py.

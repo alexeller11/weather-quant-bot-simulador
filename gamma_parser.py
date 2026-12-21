@@ -260,6 +260,7 @@ def station_matches(city_slug, event, market):
     code = _STATION_CODES.get(city_slug)
     if not code:
         return False
+    references = set()
     for item in (market, event):
         for field in ("resolutionSource", "description"):
             text = str(item.get(field) or "")
@@ -267,11 +268,10 @@ def station_matches(city_slug, event, market):
                 r"(?:[?&]site=|wunderground\.com/(?:[\w.-]+/)+)([a-z]{4})\b",
                 text, re.I,
             )
-            if codes:
-                return {v.upper() for v in codes} == {code}
+            references.update(v.upper() for v in codes)
             if re.search(rf"\b{re.escape(code)}\b", text, re.I):
-                return True
-    return False
+                references.add(code)
+    return references == {code}
 
 
 def fetch_markets(city):

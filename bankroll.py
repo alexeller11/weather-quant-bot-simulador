@@ -699,8 +699,14 @@ def record_trade(trade) -> bool:
             return False
         if not (math.isfinite(balance) and math.isfinite(stake) and 0 < stake <= balance):
             return False
+        from risk import allows_paper_debit
+        if not allows_paper_debit(data, trade):
+            logger.info("Entrada recusada na revalidação de risco")
+            return False
         data["balance"] = round(balance - stake, 4)
         history.append(trade)
+        from trade_alerts import enqueue_trade
+        enqueue_trade(data, trade)
         outcome["recorded"] = True
         return True
 

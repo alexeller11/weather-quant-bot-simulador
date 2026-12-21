@@ -25,6 +25,12 @@ Imagine dez compras simuladas com custo total de US$ 0,80 cada, já incluídas a
 
 Mesmo com **70% de acerto**, o retorno foi **−12,5%**. O preço de compra determina quanto se pode ganhar e quanto se perde a cada erro.
 
+## Capital e controle de risco
+
+O orçamento do teste começa pelo menor valor entre o saldo inicial registrado e `START_BALANCE`. O disponível soma o resultado líquido confirmado da estratégia atual e subtrai o custo de todas as posições abertas, até o limite do caixa da carteira. Por exemplo, com US$ 100 de base, US$ 3 de lucro confirmado e US$ 8 em aberto, há US$ 95 disponíveis se o caixa for suficiente. Uma posição aberta reserva dinheiro até a liquidação.
+
+O bot ordena as perdas pela hora de fechamento. O limite diário usa UTC e interrompe entradas ao atingir o valor definido. O sistema confere os limites individuais, por evento, de exposição e de número de posições antes de gravar uma nova compra simulada.
+
 ## Como ler o relatório
 
 | Indicador | Interpretação |
@@ -34,6 +40,7 @@ Mesmo com **70% de acerto**, o retorno foi **−12,5%**. O preço de compra dete
 | Volume | Soma dos custos de entrada. O mesmo capital pode ser reutilizado. |
 | Resultado líquido | Pagamentos recebidos menos os custos simulados, com cada taxa descontada uma vez. |
 | Retorno sobre o volume | Resultado líquido dividido pelo volume, em porcentagem. |
+| Líquido por cota | Resultado líquido dividido pelo total de cotas fechadas, multiplicado por 100 para exibir centavos de dólar. |
 | Erro de Brier | Média dos erros quadráticos entre a chance prevista de YES e o resultado oficial, com 1 para YES e 0 para NO. Quanto menor, melhor. |
 
 Por exemplo, se o resultado for YES, uma previsão de 80% tem erro quadrático de 0,04 e uma de 60% tem erro de 0,16. A comparação usa apenas os contratos com as duas estimativas disponíveis. A [referência do scikit-learn](https://scikit-learn.org/stable/modules/model_evaluation.html#brier-score-loss) detalha a medida.

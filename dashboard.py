@@ -167,9 +167,14 @@ def _scatter_trades(history):
     return pts
 
 def _readiness_report(history, open_t, balance_divergence, execution, closed_pos_corte):
-    """Readiness report."""
-
-
+    """Avalia a estratégia atual e considera toda a exposição em aberto."""
+    from config import MAX_OPEN_TRADES, MAX_TOTAL_EXPOSURE, MAX_POSITION
+    from risk import event_open_stake, MAX_EVENT_EXPOSURE
+    stakes = [float(t["stake"]) for t in open_t]
+    exposure_ok = (len(stakes) <= MAX_OPEN_TRADES and all(0 < v <= MAX_POSITION for v in stakes)
+                   and sum(stakes) <= MAX_TOTAL_EXPOSURE + 1e-9
+                   and all(event_open_stake(open_t, t.get("city", ""), t.get("market_date", ""))
+                           <= MAX_EVENT_EXPOSURE + 1e-9 for t in open_t))
     orderbook=int(execution.get("paper_orderbook") or 0)
     closed_orderbook=int(execution.get("closed_orderbook") or 0)
     avg_fill=execution.get("avg_fill_ratio")
@@ -193,8 +198,8 @@ def _readiness_report(history, open_t, balance_divergence, execution, closed_pos
         {"label":f"{MIN_RANGE2_TRADES}+ trades RANGE2 pós-correção","ok":n_range2_pos>=MIN_RANGE2_TRADES,
          "value":f"{n_range2_pos}/{MIN_RANGE2_TRADES}"},
         {"label":"PnL simulado positivo","ok":pnl_pos>0,"value":f"${pnl_pos:+.2f}"},
-        {"label":"Edge realizado positivo","ok":edge_pos is not None and edge_pos>0,
-         "value":"N/A" if edge_pos is None else f"{edge_pos:+.1f}%"},
+        {"label":"Resultado líquido positivo por cota","ok":edge_pos is not None and edge_pos>0,
+         "value":"N/A" if edge_pos is None else f"{edge_pos:+.2f} ¢"},
     ]
     checks=model_checks + [
         {"label":"30+ orderbook-paper trades","ok":orderbook>=30,
@@ -207,9 +212,9 @@ def _readiness_report(history, open_t, balance_divergence, execution, closed_pos
          "value":("N/A" if avg_slip is None else f"{avg_slip*100:.2f}pp")},
         {"label":"no sub-$1 execution trades","ok":tiny==0,
          "value":str(tiny)},
-        {"label":"bankroll invariant <= $0.05","ok":abs(float(balance_divergence or 0))<=0.05,
-         "value":f"${float(balance_divergence or 0):+.2f}"},
-        {"label":"open exposure under control","ok":len(open_t)<=5,
+        {"label":"bankroll invariant <= $0.05","ok":balance_divergence is not None and abs(balance_divergence)<=0.05,
+         "value":f"${balance_divergence:+.4f}" if balance_divergence is not None else "indisponível"},
+        {"label":"open exposure under control","ok":exposure_ok,
          "value":str(len(open_t))},
     ]
     model_ok = all(c["ok"] for c in model_checks)
@@ -230,30 +235,28 @@ def _readiness_report(history, open_t, balance_divergence, execution, closed_pos
     return {"score":score,"level":level,"checks":checks,"n_pos_corte":n_pos,"model_ok":model_ok}
 
 def build_stats(data):
-    from strategy import forward_summary
+    from strategy import current_paper, forward_summary, paper_capital, verified_trades
     raw_history=data.get("history",[])
-    history=dedupe_history_by_market(raw_history)   # histórico COMPLETO — contexto/auditoria
+    history=dedupe_history_by_market(raw_history)   # visão histórica por mercado
     n_pre_corte = sum(1 for t in history if not _pos_corte(t))
 
     balance=data.get("balance",0); start=data.get("start_balance",START_BALANCE)
     try: balance_divergence=check_balance_invariant(data)
-    except Exception: balance_divergence=0.0
+    except (TypeError, ValueError, OverflowError): balance_divergence=None
+    capital=paper_capital(data)
 
-    open_t=[t for t in history if t.get("result")=="OPEN"]
+    open_t=[t for t in raw_history if t.get("result")=="OPEN"]
     exposure=sum(float(t.get("stake") or 0) for t in open_t)
 
-    # Métricas de DECISÃO (win rate, PnL, Brier, Sharpe, equity curve...)
-    # só contam trades abertos após o fix de fonte de dados — ver
-    # VALIDATION_CUTOFF_ISO em validacao.py.
-    closed=sorted([t for t in history if fechado_verificado(t)],
-                  key=lambda x:x.get("exit_time","") or "")
+    # Mesmo grupo validado do Telegram. O legado fica só na tabela de auditoria.
+    closed=verified_trades(raw_history)
     wins=[t for t in closed if t.get("result")=="WIN"]
     losses=[t for t in closed if t.get("result")=="LOSS"]
-    pnl=sum(float(t.get("pnl") or 0) for t in closed)
+    pnl=round(sum(float(t.get("pnl") or 0) for t in closed), 4)
     win_rate=round(len(wins)/len(closed)*100,1) if closed else 0
 
     city_stats={}
-    for t in history:
+    for t in closed + open_t:
         c=t.get("city","?")
         if c not in city_stats: city_stats[c]={"wins":0,"losses":0,"pnl":0,"stake":0,"open":0,"open_stake":0}
         if t.get("result")=="WIN": city_stats[c]["wins"]+=1; city_stats[c]["pnl"]+=float(t.get("pnl") or 0)
@@ -269,7 +272,7 @@ def build_stats(data):
         else: type_stats[tp]["losses"]+=1
         type_stats[tp]["pnl"]+=float(t.get("pnl") or 0)
 
-    equity_curve=[]; running=float(start); eq_vals=[running]
+    equity_curve=[]; running=capital["base"]; eq_vals=[running]
     for t in closed:
         running+=float(t.get("pnl") or 0); eq_vals.append(round(running,2))
         equity_curve.append({"date":(t.get("exit_time","") or "")[:10],"balance":round(running,2),"result":t.get("result",""),"city":t.get("city","")})
@@ -280,9 +283,9 @@ def build_stats(data):
     avg_edge=round(sum(float(t.get("edge") or 0) for t in closed)/len(closed)*100,2) if closed else 0
     pf=_profit_factor(wins,losses) or 0
     sharpe=_sharpe(closed)
-    city_heatmap,heatmap_dates=_city_date_heatmap(history)
+    city_heatmap,heatmap_dates=_city_date_heatmap(closed)
 
-    closed_completo=sorted([t for t in history if t.get("result") in ("WIN","LOSS")],
+    closed_completo=sorted([t for t in raw_history if t.get("result") in ("WIN","LOSS")],
                            key=lambda x:x.get("exit_time","") or "")
 
     from collections import Counter
@@ -290,15 +293,18 @@ def build_stats(data):
     for t in closed:
         d=(t.get("exit_time","") or "")[:10]
         if d: day_counts[d]+=1
-    execution=trade_execution_summary(history)
+    execution=trade_execution_summary(raw_history)
+    test_execution=trade_execution_summary(closed + [t for t in open_t if current_paper(t)])
     decision_log=summarize_decisions(load_decisions())
-    readiness=_readiness_report(history, open_t, balance_divergence, execution, closed)
+    readiness=_readiness_report(history, open_t, balance_divergence, test_execution, closed)
 
     return {
-        "strategy":forward_summary(history),
+        "strategy":forward_summary(raw_history),
+        "test_capital":capital,
+        "roi_pct":round(100*pnl/sum(float(t["stake"]) for t in closed),2) if closed else None,
         "balance":round(float(balance),2),
         "start_balance":round(float(start),2),
-        "balance_divergence":round(float(balance_divergence),2),
+        "balance_divergence":round(balance_divergence, 4) if balance_divergence is not None else None,
         "pnl":round(pnl,2),
         "win_rate":win_rate,
         "win_rate_10":_rolling_winrate(closed,10),
@@ -317,9 +323,10 @@ def build_stats(data):
         "open_trades":open_t,
         "closed_trades":list(reversed(closed_completo))[:50],
         "all_trades":history,
+        "test_trades":closed,
         "city_heatmap":city_heatmap,
         "heatmap_dates":heatmap_dates[-14:],
-        "scatter_trades":_scatter_trades(history),
+        "scatter_trades":_scatter_trades(closed),
         "trade_density":[{"date":d,"count":c} for d,c in sorted(day_counts.items())],
         "execution":execution,
         "decision_log":decision_log,
@@ -503,8 +510,8 @@ tr:hover td{background:rgba(0,212,255,.035)}
   <div class=\"ii\">WR \u00faltimos 10 (p\u00f3s-fix): <strong id=\"iW\">\u2014</strong></div>
 </div>
 <div class=\"krow\">
-  <div class=\"kpi\" style=\"--acc:var(--cyan)\"><div class=\"kl\">Saldo (hist\u00f3rico completo)</div><div class=\"kv\" id=\"kBal\">\u2014</div><div class=\"ks\" id=\"kBalS\">\u2014</div></div>
-  <div class=\"kpi\" style=\"--acc:var(--green)\"><div class=\"kl\">PnL (p\u00f3s-fix)</div><div class=\"kv\" id=\"kPnl\">\u2014</div><div class=\"ks\" id=\"kPnlS\">\u2014</div></div>
+  <div class=\"kpi\" style=\"--acc:var(--cyan)\"><div class=\"kl\">Disponível no teste</div><div class=\"kv\" id=\"kBal\">\u2014</div><div class=\"ks\" id=\"kBalS\">\u2014</div></div>
+  <div class=\"kpi\" style=\"--acc:var(--green)\"><div class=\"kl\">Resultado do teste</div><div class=\"kv\" id=\"kPnl\">\u2014</div><div class=\"ks\" id=\"kPnlS\">\u2014</div></div>
   <div class=\"kpi\" style=\"--acc:var(--purple)\"><div class=\"kl\">Win Rate (p\u00f3s-fix)</div><div class=\"kv\" id=\"kWR\">\u2014</div><div class=\"ks\" id=\"kWRS\">\u2014</div></div>
   <div class=\"kpi\" style=\"--acc:var(--amber)\"><div class=\"kl\">Profit Factor (p\u00f3s-fix)</div><div class=\"kv\" id=\"kPF\">\u2014</div><div class=\"ks\">&ge;1.5 = excelente</div></div>
   <div class=\"kpi\" style=\"--acc:var(--red)\"><div class=\"kl\">Max Drawdown (p\u00f3s-fix)</div><div class=\"kv\" id=\"kMDD\">\u2014</div><div class=\"ks\">queda m\u00e1x do pico</div></div>
@@ -588,7 +595,7 @@ tr:hover td{background:rgba(0,212,255,.035)}
 </div>
 <div class=\"tcard\">
   <div class=\"thead2\">
-    <div class=\"ct\" style=\"margin:0\">&#128203; TRADES FECHADOS (histórico completo, inclui pré-fix)</div>
+    <div class=\"ct\" style=\"margin:0\">&#128203; FECHAMENTOS REGISTRADOS (inclui histórico sem correção)</div>
     <span id=\"cC\" style=\"color:var(--muted);font-size:10px\"></span>
   </div>
   <div class=\"twrap\"><table><thead><tr>
@@ -639,10 +646,10 @@ function cutoffBar(){
   }
   b.innerHTML = progress+'<strong>Simulação atual</strong> · '+s.open+' abertas · '+s.verified+' verificadas · '+pnl+quality+'<br>'+`Validação desde ${cutoff} · <strong>${D.total_closed} fechados confirmados pela Gamma</strong> `+
     `de ${D.total_closed_completo} no histórico. Operações anteriores ao corte ou sem confirmação `+
-    `ficam fora dos indicadores de desempenho. O saldo e a tabela mantêm o histórico completo.`;
+    `ficam fora dos indicadores de desempenho. As posições anteriores à versão atual também ficam de fora. Caixa legado de US$ ${D.balance.toFixed(2)} sem correção retroativa.`;
 }
 function ticker(){
-  const items=(D.closed_trades||[]).slice(0,10).map(t=>{
+  const items=(D.test_trades||[]).slice(-10).reverse().map(t=>{
     const c=t.result==='WIN'?'tw':'tl';const s=t.result==='WIN'?'\u25b2':'\u25bc';
     return`<span style=\"display:inline-flex;align-items:center;gap:5px\"><span class=\"${c}\">${s} ${t.city}</span><span>${t.type} ${t.target}\u00b0${t.unit}</span><span class=\"${c}\">${sg(t.pnl)}$${Math.abs(t.pnl).toFixed(2)}</span></span>`;
   });
@@ -651,13 +658,14 @@ function ticker(){
 }
 function kpis(){
   const d=D;
-  const pp=d.start_balance>0?((d.balance-d.start_balance)/d.start_balance*100).toFixed(1):0;
-  $('kBal').textContent='$'+d.balance.toFixed(2);
-  $('kBalS').textContent=sg(d.balance-d.start_balance)+'$'+Math.abs(d.balance-d.start_balance).toFixed(2)+' vs in\u00edcio';
+  const cap=d.test_capital;
+  $('kBal').textContent='$'+cap.available.toFixed(2);
+  $('kBalS').textContent='Base US$ '+cap.base.toFixed(2)+' · após reservas';
   const pe=$('kPnl');pe.textContent=sg(d.pnl)+'$'+Math.abs(d.pnl).toFixed(2);
-  pe.style.color=d.pnl>=0?'var(--green)':'var(--red)';
-  $('kPnlS').textContent=sg(parseFloat(pp))+pp+'% retorno';
-  $('kWR').textContent=d.win_rate+'%';
+  pe.style.color=d.total_closed?(d.pnl>=0?'var(--green)':'var(--red)'):'var(--muted)';
+  if(!d.total_closed) pe.textContent='—';
+  $('kPnlS').textContent=d.roi_pct==null?'Aguardando liquidação':'ROI '+sg(d.roi_pct)+d.roi_pct.toFixed(2)+'%';
+  $('kWR').textContent=d.total_closed?d.win_rate+'%':'—';
   $('kWRS').textContent=d.wins+'W / '+d.losses+'L ('+d.total_closed+')';
   const pf=$('kPF');
   if(d.profit_factor!=null){pf.textContent=d.profit_factor.toFixed(2)+'\u00d7';pf.style.color=d.profit_factor>=1.5?'var(--green)':d.profit_factor>=1?'var(--amber)':'var(--red)'}else pf.textContent='N/A';
@@ -817,7 +825,7 @@ function rollingWR(){
       scales:{x:{...SC.x,ticks:{...SC.x.ticks,maxTicksLimit:6,maxRotation:0}},y:{...SC.y,ticks:{...SC.y.ticks,callback:v=>v+'%'},min:0,max:100}}}});
 }
 function edgeChart(){
-  const edges=(D.all_trades||[]).filter(t=>t.edge!=null).map(t=>Math.round(t.edge*100));
+  const edges=(D.test_trades||[]).filter(t=>t.edge!=null).map(t=>Math.round(t.edge*100));
   const bk={};edges.forEach(e=>{const b=Math.floor(e/5)*5;bk[b]=(bk[b]||0)+1});
   const keys=Object.keys(bk).sort((a,b)=>+a-+b);
   mkC('edC',{type:'bar',data:{labels:keys.map(k=>k+'%'),datasets:[{data:keys.map(k=>bk[k]),backgroundColor:'rgba(199,125,255,.55)',borderColor:'#c77dff',borderWidth:1,borderRadius:3}]},
@@ -1002,8 +1010,9 @@ class Handler(BaseHTTPRequestHandler):
                 stats = build_stats(data)
                 warns = []
                 if warning: warns.append(warning)
-                div = stats.get("balance_divergence") or 0
-                if abs(div) > 0.05: warns.append(f"\u26a0 Diverg\u00eancia de saldo: ${div:+.2f}")
+                div = stats.get("balance_divergence")
+                if div is None: warns.append("Saldo sem conferência")
+                elif abs(div) > 0.05: warns.append(f"\u26a0 Diverg\u00eancia de saldo: ${div:+.2f}")
                 if warns: stats["warning"] = " | ".join(warns)
                 stats["seq"] = data.get("seq")
                 if persistence_mode() == "local":

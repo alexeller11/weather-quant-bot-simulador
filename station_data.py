@@ -1,6 +1,7 @@
 """Station data."""
 
 
+import math
 import time
 from datetime import datetime, timezone
 
@@ -35,6 +36,10 @@ def _fetch_hourly(lat, lon, local_today: str):
         data = r.json()
         temps = data.get("hourly", {}).get("temperature_2m", [])
         times = data.get("hourly", {}).get("time", [])
+        unit = (data.get("hourly_units") or {}).get("temperature_2m")
+        if (unit not in (None, "°C", "C") or not isinstance(times, list)
+                or not isinstance(temps, list) or len(times) != len(temps)):
+            return None
         _INTRADAY_CACHE[cache_key] = {"data": list(zip(times, temps)), "ts": now}
         return list(zip(times, temps))
     except Exception as e:
@@ -65,8 +70,9 @@ def get_intraday_confirmation(city_slug: str, condition: str, target_c: float) -
     observed = []
     for time_str, temp in hourly:
         try:
-            h = int(time_str[11:13])
-            if h <= now_hour and temp is not None:
+            stamp = datetime.fromisoformat(time_str)
+            if (stamp.date().isoformat() == local_today and stamp.hour <= now_hour
+                    and temp is not None and not isinstance(temp, bool) and math.isfinite(float(temp))):
                 observed.append(float(temp))
         except Exception:
             continue
@@ -81,7 +87,7 @@ def get_intraday_confirmation(city_slug: str, condition: str, target_c: float) -
     condition = condition.upper()
 
     if condition == "ABOVE":
-        if current_max > target_c:
+        if current_max >= target_c:
             result["confirmed"] = True
             result["reason"] = f"max atual {current_max:.1f}°C já passou target {target_c:.1f}°C"
         elif now_hour >= 18 and current_max < target_c - 2.0:

@@ -1,6 +1,8 @@
 """Validacao."""
 
 
+import math
+from html import escape
 from datetime import timezone, datetime
 
 VALIDATION_CUTOFF_ISO = "2026-08-01T19:30:00+00:00"
@@ -103,16 +105,17 @@ def metricas_modelo(fechados):
     if brier_vals:
         brier = round(sum(brier_vals) / len(brier_vals), 4)
 
-    # Edge realizado: média(outcome - prob_apostada), positivo = modelo
-    # subestimou a chance do lado apostado.
+    # Resultado líquido em centavos por cota. O erro de calibração é
+    # separado do ganho sobre o custo efetivamente pago pelo lado escolhido.
     edge_realizado_pct = None
-    edge_vals = [
-        (1.0 if t.get("result") == "WIN" else 0.0) - prob_apostada(t)
-        for t in fechados if t.get("model_prob") is not None
-    ]
-    if edge_vals:
-        edge_realizado_pct = round(sum(edge_vals) / len(edge_vals) * 100, 2)
-
+    if fechados:
+        try:
+            shares = [float(t["shares"]) for t in fechados]
+            net = math.fsum(float(t["pnl"]) for t in fechados)
+            if all(math.isfinite(q) and q > 0 for q in shares) and math.isfinite(net):
+                edge_realizado_pct = round(100 * net / math.fsum(shares), 4)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            pass
     return brier, edge_realizado_pct
 
 
@@ -154,8 +157,12 @@ def _veredito(n, wins, brier, edge_realizado_pct, n_range2=None, pnl=None):
         razoes.append(f"WR {ci_str} < {CI_LOWER_MIN*100:.0f}%")
     if brier is not None and brier >= BRIER_MAX:
         razoes.append(f"Brier {brier:.4f} ≥ {BRIER_MAX}")
-    if edge_realizado_pct is not None and edge_realizado_pct <= 0:
-        razoes.append(f"Edge realizado {edge_realizado_pct:+.1f}% ≤ 0")
+    if brier is None:
+        razoes.append("Brier indisponível")
+    if edge_realizado_pct is None:
+        razoes.append("Cotas insuficientes para a validação")
+    elif edge_realizado_pct <= 0:
+        razoes.append(f"Resultado por cota {edge_realizado_pct:+.2f} centavos de dólar ≤ 0")
     if n_range2 is not None and n_range2 < MIN_RANGE2_TRADES:
         razoes.append(f"RANGE2: {n_range2} < {MIN_RANGE2_TRADES}")
 
@@ -165,15 +172,16 @@ def _veredito(n, wins, brier, edge_realizado_pct, n_range2=None, pnl=None):
 # ── Relatório ─────────────────────────────────────────────────────────────────
 
 def gerar_relatorio(enviar_telegram=False):
-    from bankroll import load_bankroll, dedupe_history_by_market
+    from bankroll import load_bankroll
 
-    history_completo = dedupe_history_by_market(load_bankroll().get("history", []))
+    history_completo = load_bankroll().get("history", [])
     history  = [t for t in history_completo if _pos_corte(t)]
     n_pre_corte = len(history_completo) - len(history)
 
-    fechados = [t for t in history if fechado_verificado(t)]
+    from strategy import verified_trades
+    fechados = verified_trades(history)
     sem_confirmacao = sum(t.get("result") in ("WIN", "LOSS") for t in history) - len(fechados)
-    abertos  = [t for t in history if t.get("result") == "OPEN"]
+    abertos  = [t for t in history_completo if t.get("result") == "OPEN"]
     wins     = [t for t in fechados if t.get("result") == "WIN"]
     losses   = [t for t in fechados if t.get("result") == "LOSS"]
     n_range2 = sum(1 for t in fechados if str(t.get("type", "")).upper() == "RANGE2")
@@ -227,22 +235,21 @@ def gerar_relatorio(enviar_telegram=False):
     emoji_brier = "✅" if brier is not None and brier < BRIER_MAX else "⚠️"
     emoji_edge  = "✅" if edge_realizado_pct is not None and edge_realizado_pct > 0 else "⚠️"
 
+    title = "<b>📊 VALIDAÇÃO · ESTRATÉGIA ATUAL · SIMULAÇÃO</b>"
     relatorio = (
-        f"<b>📊 VALIDAÇÃO PÓS-CORREÇÃO (desde {VALIDATION_CUTOFF_ISO[:10]})</b>\n\n"
-        f"Fechados: <b>{n}</b>/{N_MIN_VALIDACAO} ({len(wins)}W / {len(losses)}L) | "
-        f"Abertos: {len(abertos)} | RANGE2 fechados: {n_range2}/{MIN_RANGE2_TRADES}\n"
-        f"Win rate: <b>{win_rate*100:.1f}%</b>\n"
-        f"{emoji_pnl} PnL: <b>${pnl_total:+.2f}</b>\n\n"
-        f"Brier score: <b>{brier:.4f}</b> {emoji_brier}\n"
-        f"Edge realizado: <b>{edge_realizado_pct:+.1f}%</b> {emoji_edge}\n"
-        if brier is not None and edge_realizado_pct is not None else
-        f"<b>📊 VALIDAÇÃO PÓS-CORREÇÃO (desde {VALIDATION_CUTOFF_ISO[:10]})</b>\n\n"
-        f"Fechados: <b>{n}</b>/{N_MIN_VALIDACAO} ({len(wins)}W / {len(losses)}L) | "
-        f"Abertos: {len(abertos)} | RANGE2 fechados: {n_range2}/{MIN_RANGE2_TRADES}\n"
-        f"Win rate: <b>{win_rate*100:.1f}%</b>\n"
-        f"{emoji_pnl} PnL: <b>${pnl_total:+.2f}</b>\n\n"
-        f"Brier: N/A | Edge realizado: N/A\n"
+        f"{title}\n\n"
+        f"Fechados: <b>{n}</b>/{N_MIN_VALIDACAO} ({len(wins)}W / {len(losses)}L)\n"
+        f"Abertos na carteira {len(abertos)} | RANGE2 fechados {n_range2}/{MIN_RANGE2_TRADES}\n"
     )
+    if n:
+        relatorio += (f"Acertos <b>{win_rate*100:.1f}%</b>\n"
+                      f"{emoji_pnl} Resultado líquido <b>US$ {pnl_total:+.2f}</b>\n")
+        if brier is not None:
+            relatorio += f"Brier <b>{brier:.4f}</b> {emoji_brier}\n"
+        if edge_realizado_pct is not None:
+            relatorio += f"Líquido por cota <b>{edge_realizado_pct:+.2f} centavos de dólar</b> {emoji_edge}\n"
+    else:
+        relatorio += "Aguardando a primeira liquidação verificada desta versão.\n"
 
     if tipo_lines:
         relatorio += f"\n<b>Por tipo:</b>{tipo_lines}\n"
@@ -250,10 +257,10 @@ def gerar_relatorio(enviar_telegram=False):
     if cidade_lines:
         relatorio += f"\n<b>Top cidades:</b>{cidade_lines}\n"
 
-    relatorio += f"\n<b>Veredito: {veredito}</b>\n<i>{detalhe}</i>"
+    relatorio += f"\n<b>Veredito: {veredito}</b>\n<i>{escape(detalhe)}</i>"
 
     if sem_confirmacao:
-        relatorio += f"\n\n<i>{sem_confirmacao} fechados sem confirmação oficial excluídos.</i>"
+        relatorio += f"\n\n<i>{sem_confirmacao} fechamentos fora da amostra atual.</i>"
 
     if n_pre_corte:
         relatorio += (

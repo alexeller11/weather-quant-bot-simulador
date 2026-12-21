@@ -16,8 +16,14 @@ A demonstração usa **24 operações encerradas e duas abertas, todas inventada
 | Entender uma compra e seus custos | [Exemplo com cinco cotas](docs/como-funciona.md) |
 | Saber por que é possível acertar muito e perder | [Exemplo com dez operações](docs/avaliacao.md#dez-operações-fictícias) |
 | Executar minha própria simulação | [Instalação e configurações](docs/configuracao.md) |
-| Receber o resumo das 110 no meu Telegram | [Bot próprio e comandos](docs/configuracao.md#telegram) |
+| Receber abertura, fechamento e o resumo das 110 no meu Telegram | [Bot próprio e comandos](docs/configuracao.md#telegram) |
 | Estudar ou modificar o código | [Mapa dos módulos e dos testes](docs/arquitetura.md) |
+
+## O que conferir no simulador
+
+- **Carteira do teste.** O painel separa o capital disponível, o valor reservado em posições abertas e o resultado dos contratos que já fecharam. O lucro de versões anteriores fica fora do orçamento do teste.
+- **Telegram.** A prévia mostra abertura e dois finais alternativos, com lucro ou prejuízo. Com um bot próprio, use `/exemplos` para repetir a prévia, `/abertas` para consultar posições e `/progresso` para acompanhar a amostra.
+- **Qualidade dos dados.** O simulador valida o dia local, a unidade e a estação do contrato. O resultado oficial decide o fechamento. Os limites de risco são conferidos novamente antes de registrar cada posição.
 
 ## Início rápido
 

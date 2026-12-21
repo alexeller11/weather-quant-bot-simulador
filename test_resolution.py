@@ -76,13 +76,19 @@ class TestResolution(unittest.TestCase):
               patch("settlement.atomic_update", side_effect=lambda fn: fn(data)) as update,
               patch("settlement.fetch_market_resolution", side_effect=answers.get),
               patch("settlement.get_actual_temperature", return_value=None),
-              patch("notificador.notificar_settlement_win") as win,
-              patch("notificador.notificar_settlement_loss"),
-              patch("notificador.notificar_settlement_resumo")):
+              patch("notificador.TELEGRAM_TOKEN", "teste"), patch("notificador.CHAT_ID", "1"),
+              patch("settlement.flush_trade_alerts") as flush):
             settlement.settle_all()
             settlement.settle_all()
             update.assert_called_once()
-            win.assert_called_once()
+            flush.assert_called_once()
+        first, second = data["telegram_trade_alerts"]
+        self.assertEqual([first["key"], second["key"]], ["12:close", "13:close"])
+        self.assertIn("Lucro líquido", first["text"])
+        self.assertIn("Prejuízo líquido", second["text"])
+        self.assertNotIn("Resumo do ciclo", first["text"])
+        self.assertIn("Resumo do ciclo · 2 fechamentos", second["text"])
+        self.assertIn("Acertos 1 · Erros 1", second["text"])
         self.assertEqual([t["result"] for t in data["history"]], ["WIN","LOSS","OPEN"])
         self.assertEqual(data["balance"], round(94 + 4 * (1 - FEE_RATE), 4))
         self.assertTrue(data["history"][0]["resolution_verified"])
@@ -149,11 +155,14 @@ class TestPaperCycle(unittest.TestCase):
               patch("paper_execution.fetch_order_book", return_value=book) as order_book,
               patch("bankroll.atomic_update", side_effect=lambda fn: fn(data)),
               patch("bot.load_bankroll", return_value=data),
-              patch("bot.notificar_entrada_trade"), patch("bot.record_decision"),
+              patch("notificador.TELEGRAM_TOKEN", "teste"), patch("notificador.CHAT_ID", "1"),
+              patch("bot.flush_trade_alerts") as flush, patch("bot.record_decision"),
               patch("real_execution.execute_real_trade") as real):
             bot._execute_trade("São Paulo", market, "2026-10-01", "EXACT", 28, "C",
                                0.60, 0.15, 0.45, 2.0, 1, 2, 26, None, None, "test_NO", "NO")
             order_book.assert_called_once_with("no")
+            flush.assert_called_once()
+            self.assertEqual(data["telegram_trade_alerts"][0]["key"], "5123106:open")
             real.assert_not_called()
         self.assertEqual(data["balance"], 198)
         trade, = data["history"]
@@ -168,20 +177,24 @@ class TestPaperCycle(unittest.TestCase):
               patch("settlement._trade_is_ready", return_value=True),
               patch("settlement.get_actual_temperature", return_value=28),
               patch("settlement._ml_adjuster"), patch("settlement._calibrator"),
-              patch("notificador.notificar_settlement_win") as win,
-              patch("notificador.notificar_settlement_loss") as loss,
-              patch("notificador.notificar_settlement_resumo"),
+              patch("notificador.TELEGRAM_TOKEN", "teste"), patch("notificador.CHAT_ID", "1"),
+              patch("settlement.flush_trade_alerts") as flush,
               patch("market_resolution.requests.get", wraps=requests.get if live else None) as get):
             if not live:
                 get.return_value.json.return_value = response
             settlement.settle_all()
             settlement.settle_all()
             get.assert_called_once_with("https://gamma-api.polymarket.com/markets/5123106", timeout=10)
-            win.assert_called_once()
-            self.assertAlmostEqual(win.call_args.kwargs["model_prob"], .5125)
+            flush.assert_called_once()
+            opened, closed_notice = data["telegram_trade_alerts"]
+            self.assertEqual(closed_notice["key"], "5123106:close")
+            self.assertIn("Lucro líquido", closed_notice["text"])
+            self.assertIn("para NO 51,2%", closed_notice["text"])
+            self.assertIn("para NO 51,2%", opened["text"])
+            self.assertAlmostEqual(1 - trade["model_prob"], .5125)
             self.assertAlmostEqual(trade["raw_model_prob"], .15)
             self.assertAlmostEqual(trade["model_prob"], .4875)
-            loss.assert_not_called()
+            self.assertNotIn("Prejuízo", closed_notice["text"])
         closed, = data["history"]
         self.assertTrue(fechado_verificado(closed))
         self.assertEqual(closed["result"], "WIN")

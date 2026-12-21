@@ -156,12 +156,12 @@ class TestMessages(unittest.TestCase):
             self.assertNotIn("+80.00", notificador._build_context())
 
     def test_no_side_quote_is_reported_as_simulation(self):
-        import notificador
-        with patch.object(notificador, "enviar_mensagem") as send:
-            notificador.notificar_entrada_trade("Tokyo", "2026-12-20", 18, "C", 2,
-                                               .8, .57, .22, 23, 3.5, "NO", .40, .005)
-        msg = send.call_args.args[0]
-        for field in ("SIMULADA", "NO", "80.0%", "0.5700", "0.0050"):
+        from trade_alerts import format_trade
+        msg = format_trade(dict(city="Tokyo", market_date="2026-12-20", target=18, unit="C",
+                                gamma_market_id="12", stake=2, result="OPEN", side="NO",
+                                entry_price=.57, model_prob=.20, shares=3.5, fee=.005,
+                                fee_model="taker_at_entry"), 23)
+        for field in ("SIMULAÇÃO", "NO", "80,0%", "0,5700", "0,0050"):
             self.assertIn(field, msg)
 
 

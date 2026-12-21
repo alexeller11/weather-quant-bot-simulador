@@ -129,6 +129,7 @@ def build_operational_health(
                            "paper" if PAPER_EXECUTION_REQUIRED else "paper_not_enforced"),
         "paper_required": PAPER_EXECUTION_REQUIRED,
         "strategy": forward_summary(history),
+        "pending_trade_alerts": len(data.get("telegram_trade_alerts", [])),
         "summary": summary,
         "generated_at": _iso(now),
         "data_source": data_source,

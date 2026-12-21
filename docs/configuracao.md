@@ -31,6 +31,7 @@ Edite seu arquivo `.env` em um editor de texto e reinicie para aplicar. Variáve
 | `PAPER_EXECUTION_REQUIRED=1` | Exige simulação. O iniciador mantém essa proteção ativa. |
 | `PERSISTENCE_MODE=local` | Guarda a carteira na pasta da cópia. Não a envie ao GitHub. |
 | `PORT=10000` | Porta do painel local. |
+| `START_BALANCE=100` | Base simulada em dólares para uma carteira nova. |
 | `MAX_OPEN_TRADES=5` | Limite inicial de posições abertas simultâneas. |
 | `WEATHERAPI_KEY`, `OPENWEATHERMAP_KEY` | Fontes meteorológicas complementares opcionais. |
 | `GROQ_API_KEY` | Conversa livre opcional. Quando configurada, perguntas livres e contexto da simulação são enviados ao provedor. Os comandos do bot dispensam essa chave. |
@@ -45,6 +46,8 @@ Edite seu arquivo `.env` em um editor de texto e reinicie para aplicar. Variáve
 
 | Comando | Resposta |
 | --- | --- |
+| `/exemplos` | Três mensagens fictícias de abertura, lucro e prejuízo, sem alterar o saldo ou o contador. |
+| `/abertas` | Entradas, ofertas de compra disponíveis e cenários de cada posição simulada. |
 | `/progresso` | Contador, resultado e acertos da amostra. |
 | `/status` | Carteira simulada, exposição e posições. |
 | `/health` | Saúde do processo e última decisão. |
@@ -52,7 +55,9 @@ Edite seu arquivo `.env` em um editor de texto e reinicie para aplicar. Variáve
 | `/settlement` | Consulta os resultados oficiais e atualiza posições resolvidas. |
 | `/help` | Lista completa. A redefinição da carteira apaga o histórico e exige confirmação. |
 
-O aviso é reservado antes do envio e marcado como entregue quando a API o aceita. Falhas podem ser retomadas no próximo ciclo. Uma interrupção entre entrega e confirmação pode causar repetição. Não compartilhe tokens, arquivos de configuração preenchidos nem capturas com o identificador do chat.
+Com a simulação em execução e o chat privado configurado, o bot envia um aviso quando grava a abertura e outro após a resolução oficial. O fechamento informa o resultado líquido, o retorno da posição e o capital disponível. A consulta `/abertas` usa a melhor oferta de compra do lado adquirido. Se o livro estiver desatualizado, a oferta aparece como indisponível. A cotação não garante que todas as cotas possam ser vendidas por aquele preço.
+
+Os avisos de operação ficam em uma fila persistente. O serviço tenta entregar os pendentes ao iniciar, após operações e a cada cinco minutos. O campo `pending_trade_alerts` em `/api/health` mostra quantos faltam. O aviso das 110 tem controle próprio de entrega. Uma interrupção entre entrega e confirmação pode causar repetição. Não compartilhe tokens, arquivos de configuração preenchidos nem capturas com o identificador do chat.
 
 ## Hospedagem opcional
 

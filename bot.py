@@ -36,7 +36,8 @@ from forecast import get_corrected_forecast, city_today
 from gamma_parser import fetch_markets
 from model import calculate_probability, get_calibrator, rounded_bounds_c, to_celsius
 from strategy import VERSION, anchored_yes, net_estimate
-from notificador import iniciar_listener, notificar_entrada_trade, notificar_quase_trade
+from notificador import iniciar_listener, notificar_quase_trade
+from trade_alerts import flush_trade_alerts
 from paper_execution import simulate_paper_buy
 from risk import (
     check_guardrails,
@@ -112,8 +113,8 @@ def _edge_after_execution(side: str, prob: float, entry_price: float) -> float:
 
 
 def _get_open_trades(history):
-    history_view = dedupe_history_by_market(history)
-    return [t for t in history_view if t.get("result") == "OPEN"]
+    # Uma liquidação anterior com a mesma chave nunca libera um débito ainda aberto.
+    return [t for t in history if t.get("result") == "OPEN"]
 
 
 def _forecast_day_for_market(market_date: str, city_slug: str) -> int:
@@ -129,6 +130,7 @@ def _forecast_day_for_market(market_date: str, city_slug: str) -> int:
 
 
 def process_city(city: Dict):
+    from strategy import paper_capital
     name = city["display"]
     logger.info(f"Processando: {name}")
 
@@ -232,7 +234,7 @@ def process_city(city: Dict):
                 logger.debug(f"Já negociado (ambos lados): {market_base}")
                 continue
 
-            open_trades = _get_open_trades(history_view)
+            open_trades = _get_open_trades(history)
             ok, reason = risk_limits_ok(history_view, balance, start_balance)
             if not ok:
                 record_decision("blocked", "risk_limit", city=name, market=m, detail=reason)
@@ -259,7 +261,12 @@ def process_city(city: Dict):
                 )
                 continue
 
-            stake_cap = min(total_headroom, ev_headroom)
+            capital = paper_capital(data)
+            if capital["available"] < capital["base"] * .5:
+                record_decision("blocked", "limite_capital_teste", city=name, market=m)
+                break
+            sizing_balance = capital["available"]
+            stake_cap = min(total_headroom, ev_headroom, sizing_balance)
 
             forecast_day = _forecast_day_for_market(market_date, city_slug)
             # MAX_FORECAST_DAY existia em config mas nunca era verificado.
@@ -353,7 +360,7 @@ def process_city(city: Dict):
                 ok, reason = check_guardrails(market_dict, prob, forecast_c, sigma=sigma, side="YES")
                 if ok:
                     kf = dynamic_kelly_fraction(history_view)
-                    stake = kelly_criterion(sizing_prob, yes_price, balance, fraction=kf, city=name, taker_rate=m["taker_rate"])
+                    stake = kelly_criterion(sizing_prob, yes_price, sizing_balance, fraction=kf, city=name, taker_rate=m["taker_rate"])
                     stake = min(stake, stake_cap)
                     _execute_trade(
                         name, m, market_date, condition,
@@ -379,10 +386,11 @@ def process_city(city: Dict):
                 ok, reason = check_guardrails(market_dict, prob, forecast_c, sigma=sigma, side="NO")
                 if ok:
                     kf = dynamic_kelly_fraction(history_view)
-                    stake = kelly_criterion_no(sizing_prob, yes_price, balance, fraction=kf, taker_rate=m["taker_rate"])
-                    open_trades = _get_open_trades(history_view)
+                    stake = kelly_criterion_no(sizing_prob, yes_price, sizing_balance, fraction=kf, taker_rate=m["taker_rate"])
+                    open_trades = _get_open_trades(history)
                     exposure = sum(float(t.get("stake", 0)) for t in open_trades)
                     stake_cap_no = min(
+                        sizing_balance,
                         exposure_headroom(exposure),
                         event_headroom(open_trades, name, market_date),
                     )
@@ -563,8 +571,8 @@ def _execute_trade(
     if TRADING_ENABLED:
         recorded = record_trade(trade)
         if not recorded:
-            record_decision("blocked", "record_duplicate", city=name, market=m, side=side, market_id=trade_id)
-            logger.info(f"TRADE NÃO registrado (duplicado?): {trade_id}")
+            record_decision("blocked", "registro_recusado", city=name, market=m, side=side, market_id=trade_id)
+            logger.info(f"TRADE NÃO registrado (risco ou duplicidade): {trade_id}")
             return
         record_decision(
             "recorded", "trade_recorded", city=name, market=m, side=side,
@@ -573,21 +581,12 @@ def _execute_trade(
             slippage=execution.slippage,
             fill_ratio=execution.fill_ratio,
         )
-        new_balance = float(load_bankroll().get("balance", 0))
         logger.info(
             f"TRADE [{side}]: {name} {condition} {target}°{unit} | "
             f"prob={prob:.3f} edge={edge:.3f} stake=${stake:.2f} "
             f"price_{side}={entry_price:.3f}"
         )
-        try:
-            notificar_entrada_trade(
-                city=name, market_date=date_str, target=target,
-                unit=unit, stake=stake, model_prob=probability, side=side,
-                market_price=entry_price, edge=edge, ev=ev_net, fee=trade["fee"],
-                balance=new_balance, shares=shares,
-            )
-        except Exception:
-            pass
+        flush_trade_alerts()
     else:
         record_decision(
             "signal", "signal_only", city=name, market=m, side=side,
@@ -680,6 +679,16 @@ def scheduled_trading():
             logger.warning("Divergência no saldo. Ciclo de entradas suspenso.")
             return
         history_view = dedupe_history_by_market(data.get("history", []))
+        # Não consultar dezenas de fontes se já não há vaga para uma entrada.
+        # A liquidação e a entrega dos avisos têm agendamentos independentes.
+        opened = _get_open_trades(data.get("history", []))
+        if len(opened) >= MAX_OPEN_TRADES:
+            record_decision("blocked", "max_open_trades", open_count=len(opened))
+            return
+        exposure = math.fsum(float(t["stake"]) for t in opened)
+        if exposure_headroom(exposure) < MIN_TRADE_STAKE:
+            record_decision("blocked", "max_total_exposure", exposure=exposure)
+            return
         on_cooldown, reason = trading_cooldown(history_view)
         if on_cooldown:
             record_decision("blocked", "trading_cooldown", detail=reason)
@@ -767,12 +776,15 @@ def run():
     except Exception as e:
         logger.warning(f"Listener Telegram não iniciado: {e}")
 
+    logger.info("Telegram · avisos de abertura e fechamento com retomada habilitados")
+    schedule.every(5).minutes.do(flush_trade_alerts)
     schedule.every(1).hours.do(scheduled_trading)
     schedule.every(1).hours.do(settlement_cycle)
     schedule.every(30).minutes.do(health_alert_cycle)
     schedule.every().sunday.at("08:00").do(weekly_report_cycle)
     # Trading PRIMEIRO, settlement DEPOIS — evita race condition onde
     # settlement fecha trades que acabaram de ser abertos no mesmo ciclo.
+    flush_trade_alerts()
     scheduled_trading()
     health_alert_cycle()
     logger.info("Aguardando 120s antes da primeira liquidação...")

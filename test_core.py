@@ -1046,6 +1046,7 @@ class TestDashboardPosCorte(unittest.TestCase):
 
     def _trade_pos_corte(self, result="WIN", pnl=5.0, model_prob=0.9, side="YES", tipo="EXACT"):
         return {
+            "strategy_version": "paper-station-v2", "paper_execution": True,
             "gamma_market_id": "1001", "resolution_source": "polymarket_gamma",
             "resolution_verified": True, "market_yes": (result == "WIN") == (side == "YES"),
             "market_id": f"pos-{result}-{pnl}-{side}", "city": "Madrid",

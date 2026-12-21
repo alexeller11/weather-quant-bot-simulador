@@ -7,6 +7,7 @@ As consultas de rede ocorrem antes da atualização atômica.
 """
 
 import logging
+import math
 import json
 import os
 import time
@@ -15,15 +16,16 @@ from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional, Tuple
 
 from market_resolution import fetch_market_resolution, settle_binary
-from model import get_calibrator, get_ml_adjuster, delta_to_celsius
+from model import get_calibrator, get_ml_adjuster, rounded_bounds_c, to_celsius
 from bankroll import (
     load_bankroll,
     atomic_update,
     normalize_city_slug,
 )
-from forecast import city_today
+from forecast import city_today, daily_max_c
 from config import CITIES, MAX_OPEN_TRADE_DAYS, SETTLE_TEMP_RETRIES
 from strategy import VERSION
+from trade_alerts import add_batch_summary, enqueue_trade, flush_trade_alerts
 
 logger = logging.getLogger("settlement")
 
@@ -65,12 +67,7 @@ def _fetch_actual_temperature(lat: float, lon: float, date: str) -> Optional[flo
         resp = requests.get(url, params=params, timeout=15)
         resp.raise_for_status()
         data = resp.json()
-        days  = data.get("daily", {}).get("time", []) or []
-        temps = data.get("daily", {}).get("temperature_2m_max", []) or []
-        for d, t in zip(days, temps):
-            if d == date and t is not None:
-                return float(t)
-        raise ValueError("Temperatura ausente no archive")
+        return daily_max_c(data, date)
     except Exception as e:
         logger.warning(f"archive-api indisponível para ({lat},{lon}) em {date}: {e}")
 
@@ -87,13 +84,7 @@ def _fetch_actual_temperature(lat: float, lon: float, date: str) -> Optional[flo
         resp = requests.get(url, params=params, timeout=15)
         resp.raise_for_status()
         data = resp.json()
-        days  = data.get("daily", {}).get("time", []) or []
-        temps = data.get("daily", {}).get("temperature_2m_max", []) or []
-        for d, t in zip(days, temps):
-            if d == date and t is not None:
-                logger.info(f"Temperatura real via forecast-api (past_days): {date} = {t}°C")
-                return float(t)
-        raise ValueError(f"Data {date} fora da janela past_days")
+        return daily_max_c(data, date)
     except Exception as e:
         logger.error(f"Temperatura real indisponível para ({lat},{lon}) em {date}: {e}")
         return None
@@ -182,31 +173,10 @@ def _compute_settlement(trade: Dict, actual_temp_c: float) -> Dict:
     target_lo   = trade.get("target_lo")
     target_hi   = trade.get("target_hi")
 
-    if unit == "F":
-        target_c = (target - 32) * 5 / 9
-        lo_c = ((target_lo - 32) * 5 / 9) if target_lo is not None else None
-        hi_c = ((target_hi - 32) * 5 / 9) if target_hi is not None else None
-    else:
-        target_c = target
-        lo_c = target_lo
-        hi_c = target_hi
-
-    half_exact  = delta_to_celsius(0.5, unit)
-    half_range2 = delta_to_celsius(1.0, unit)
-
-    if condition == "ABOVE":
-        won = actual_temp_c >= target_c
-    elif condition == "BELOW":
-        won = actual_temp_c <= target_c
-    elif condition == "RANGE2":
-        if lo_c is not None and hi_c is not None:
-            if lo_c > hi_c:
-                lo_c, hi_c = hi_c, lo_c
-            won = lo_c <= actual_temp_c <= hi_c
-        else:
-            won = abs(actual_temp_c - target_c) <= half_range2
-    else:  # EXACT
-        won = abs(actual_temp_c - target_c) <= half_exact
+    if not math.isfinite(actual_temp_c):
+        raise ValueError("Temperatura inválida na simulação offline")
+    low, high = rounded_bounds_c(condition, to_celsius(target, unit), unit, target_lo, target_hi)
+    won = low <= actual_temp_c < high
 
     # Apenas simulações offline utilizam a temperatura como desfecho.
     settled = settle_binary(trade, bool(won))
@@ -268,6 +238,7 @@ def settle_all():
     def _mutator(data):
         hist = data.get("history", [])
         changed = False
+        queued = 0
         for i, tr in enumerate(hist):
             if tr.get("result") != "OPEN" or not _trade_is_ready(tr):
                 continue
@@ -281,11 +252,15 @@ def settle_all():
             except (KeyError, ValueError, TypeError) as exc:
                 logger.warning("Trade inválido Gamma=%s: %s", gid, exc)
                 continue
-            settled.update(real_temp_c=temps.get(key), resolution_source="polymarket_gamma",
+            settled.update(real_temp_c=temps.get(key),
+                           temperature_source="open_meteo_grid" if temps.get(key) is not None else None,
+                           resolution_source="polymarket_gamma",
                            resolution_verified=True, exit_time=datetime.now(timezone.utc).isoformat())
             credit = round(float(tr["stake"]) + settled["pnl"], 4)
             data["balance"] = round(float(data.get("balance", 0)) + credit, 4)
             hist[i] = settled
+            if enqueue_trade(data, settled):
+                queued += 1
             changed = True
             settled_trades.append(settled)
             if settled["result"] == "WIN":
@@ -296,6 +271,8 @@ def settle_all():
         if changed:
             data["history"] = hist
             summary["saldo"] = float(data.get("balance", 0))
+            if queued == len(settled_trades):
+                add_batch_summary(data, summary)
         return changed
 
     atomic_update(_mutator)
@@ -310,15 +287,13 @@ def settle_all():
     )
 
     # 4) Efeitos colaterais SOMENTE APÓS persistir o bankroll.
+    flush_trade_alerts()
     for settled in settled_trades:
         city        = settled.get("city", "")
         market_date = settled.get("market_date", "")
         condition   = (settled.get("type") or "ABOVE").upper()
         target      = float(settled.get("target", 0))
         unit        = (settled.get("unit") or "C").upper()
-        stake       = float(settled.get("stake", 0))
-        model_prob  = float(settled["model_prob"]) if settled.get("model_prob") is not None else 0.5
-        side_prob = 1 - model_prob if settled.get("side") == "NO" else model_prob
         forecast_c  = settled.get("forecast_c")
         day_offset  = settled.get("forecast_day", 1)
         won         = settled.get("result") == "WIN"
@@ -358,35 +333,6 @@ def settle_all():
                 )
             except Exception as e:
                 logger.warning(f"Calibração: {e}")
-
-        try:
-            if won:
-                from notificador import notificar_settlement_win
-                notificar_settlement_win(
-                    city=city, market_date=market_date, target=target, unit=unit,
-                    stake=stake, pnl=pnl, saldo=summary["saldo"],
-                    model_prob=side_prob, real_temp_c=actual_temp_c,
-                )
-            else:
-                from notificador import notificar_settlement_loss
-                notificar_settlement_loss(
-                    city=city, market_date=market_date, target=target, unit=unit,
-                    stake=stake, pnl=pnl, saldo=summary["saldo"],
-                    model_prob=side_prob, real_temp_c=actual_temp_c,
-                )
-        except Exception as e:
-            logger.warning(f"Telegram settlement: {e}")
-
-    if summary["wins"] + summary["losses"] > 0:
-        try:
-            from notificador import notificar_settlement_resumo
-            notificar_settlement_resumo(
-                total_resolved=summary["wins"] + summary["losses"],
-                wins=summary["wins"], losses=summary["losses"],
-                total_pnl=summary["total_pnl"], saldo=summary["saldo"],
-            )
-        except Exception as e:
-            logger.warning(f"Telegram resumo: {e}")
 
 
 if __name__ == "__main__":

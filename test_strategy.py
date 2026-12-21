@@ -156,7 +156,8 @@ class TestFilters(unittest.TestCase):
     def test_forward_counters_only_count_verified_new_simulations(self):
         t = dict(strategy_version=VERSION, market_yes=False, side="NO", result="WIN",
                  resolution_verified=True, resolution_source="polymarket_gamma", gamma_market_id="9",
-                 entry_time="2026-12-22T10:20:00+00:00", pnl=1, model_prob=.25, raw_model_prob=.10,
+                 entry_time="2026-12-22T10:20:00+00:00", exit_time="2026-12-23T11:00:00Z",
+                 stake=4, pnl=1, model_prob=.25, raw_model_prob=.10,
                  market_price=.30, paper_execution=True)
         old = dict(t, strategy_version=None)
         events = [old, t, dict(t, result="OPEN"), dict(t, resolution_verified=False)]

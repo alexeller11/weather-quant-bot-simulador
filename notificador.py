@@ -11,7 +11,8 @@ from threading import Thread
 
 logger = logging.getLogger(__name__)
 
-from validacao import fechado_verificado
+from validacao import prob_apostada
+from strategy import verified_trades, paper_capital
 from config import (
     TELEGRAM_TOKEN,
     CHAT_ID,
@@ -64,33 +65,6 @@ def enviar_mensagem(texto, parse_mode="HTML"):
         return False
 
 
-def _tabela_validacao(target, unit, model_prob, real_temp_c, resultado):
-    if model_prob is None or real_temp_c is None:
-        return ""
-    if str(unit).upper() == "F":
-        real_val = real_temp_c * 9 / 5 + 32
-        real_str = f"{real_temp_c:.1f}C = {real_val:.1f}F"
-        tgt_str  = f"{target}F"
-        acertou  = abs(real_val - float(target)) < 0.6
-    else:
-        real_val = real_temp_c
-        real_str = f"{real_temp_c:.1f}C"
-        tgt_str  = f"{target}C"
-        acertou  = abs(real_temp_c - float(target)) < 0.5
-    icone_t = "EXATO" if acertou else ("CORRETO" if resultado=="WIN" else "ERRADO")
-    icone_p = "CORRETO" if resultado=="WIN" else "ERRADO"
-    brier   = round((model_prob - (1.0 if resultado=="WIN" else 0.0))**2, 4)
-    b_label = "Excelente" if brier < 0.1 else ("Bom" if brier < 0.25 else "Ruim")
-    return (
-        f"\n\n<b>Validacao</b>\n"
-        f"<pre>"
-        f"Temp    | {tgt_str:<8} | {real_str} | {icone_t}\n"
-        f"Modelo  | {model_prob*100:.0f}%      | {icone_p}\n"
-        f"Brier   | --       | {brier} ({b_label})"
-        f"</pre>"
-    )
-
-
 # ──────────────────────────────────────────────────────────────
 # NOTIFICAÇÕES DE TRADE
 # ──────────────────────────────────────────────────────────────
@@ -109,54 +83,7 @@ def notificar_quase_trade(city, market_date, target, unit, model_prob, market_pr
     )
 
 
-def notificar_entrada_trade(city, market_date, target, unit, stake,
-                             model_prob, market_price, edge,
-                             balance, shares, side, ev, fee):
-    enviar_mensagem(
-        f"<b>ENTRADA SIMULADA · {side}</b>\n\n"
-        f"{city} · {market_date} · {target}°{unit}\n"
-        f"Cotas simuladas {shares:.4f} a US$ {market_price:.4f} em média\n"
-        f"Débito de US$ {stake:.4f}, incluindo US$ {fee:.4f} de taxa\n"
-        f"Probabilidade do modelo para {side} {model_prob:.1%}\n"
-        f"Vantagem líquida {edge*100:+.1f} p.p. · EV {ev:+.1%}\n"
-        f"Saldo simulado US$ {balance:.2f}\n\n"
-        "Aguardando resolução oficial."
-    )
-
-
-def notificar_settlement_win(city, market_date, target, unit, stake, pnl, saldo,
-                              model_prob=None, real_temp_c=None):
-    tabela = _tabela_validacao(target, unit, model_prob, real_temp_c, "WIN")
-    enviar_mensagem(
-        f"<b>SIMULAÇÃO · VITÓRIA</b>\n\n"
-        f"<b>Cidade:</b> {city} | <b>Data:</b> {market_date}\n"
-        f"<b>Target:</b> {target}°{unit}\n"
-        f"<b>Aposta:</b> ${stake:.2f} | <b>Ganho: +${pnl:.2f}</b>"
-        f"{tabela}\n\nSaldo: <b>${saldo:.2f}</b>"
-    )
-
-
-def notificar_settlement_loss(city, market_date, target, unit, stake, pnl, saldo,
-                               model_prob=None, real_temp_c=None):
-    tabela = _tabela_validacao(target, unit, model_prob, real_temp_c, "LOSS")
-    enviar_mensagem(
-        f"<b>SIMULAÇÃO · DERROTA</b>\n\n"
-        f"<b>Cidade:</b> {city} | <b>Data:</b> {market_date}\n"
-        f"<b>Target:</b> {target}°{unit}\n"
-        f"<b>Aposta:</b> ${stake:.2f} | <b>Perda: -${abs(pnl):.2f}</b>"
-        f"{tabela}\n\nSaldo: <b>${saldo:.2f}</b>"
-    )
-
-
-def notificar_settlement_resumo(total_resolved, wins, losses, total_pnl, saldo):
-    taxa  = wins / (wins + losses) * 100 if (wins + losses) > 0 else 0.0
-    emoji = "🟢" if total_pnl >= 0 else "🔴"
-    enviar_mensagem(
-        f"<b>SIMULAÇÃO · RESULTADOS OFICIAIS</b>\n\n"
-        f"Resolvidos: {total_resolved} | "
-        f"{wins}W / {losses}L | WR: {taxa:.1f}%\n\n"
-        f"{emoji} PnL: <b>${total_pnl:+.2f}</b> | Saldo: <b>${saldo:.2f}</b>"
-    )
+# Aberturas e fechamentos usam a fila persistente de trade_alerts.py.
 
 
 def _build_context():
@@ -167,44 +94,29 @@ def _build_context():
         bankroll = {"balance": 0, "history": []}
 
     history  = bankroll.get("history", [])
-    balance  = bankroll.get("balance", 0)
+    balance  = paper_capital(bankroll)["available"]
     abertos  = [t for t in history if t.get("result") == "OPEN"]
-    fechados = [t for t in history if fechado_verificado(t)]
+    fechados = verified_trades(history)
     wins     = [t for t in fechados if t.get("result") == "WIN"]
     pnl      = sum(t.get("pnl", 0) for t in fechados)
     win_rate = round(len(wins)/len(fechados)*100,1) if fechados else 0
     exposicao = sum(t.get("stake",0) for t in abertos)
 
-    ultimos = fechados[-5:] if fechados else []
-    trades_str = ""
-    for t in ultimos:
-        trades_str += (
-            f"\n- {t.get('city')} {t.get('market_date')} | "
-            f"{t.get('result')} | Stake ${t.get('stake',0):.2f} | "
-            f"PnL ${t.get('pnl',0):+.2f} | "
-            f"Model {t.get('model_prob',0)*100:.0f}% vs Mkt {t.get('market_price',0)*100:.0f}%"
-        )
+    def describe(t):
+        side = t.get("side") or "YES"
+        p = f"{prob_apostada(t):.1%}" if t.get("model_prob") is not None else "indisponível"
+        return (f"\n- {t.get('city')} {t.get('market_date')} | {side} | "
+                f"Investido US$ {t.get('stake', 0):.2f} | Modelo para {side} na entrada {p}")
 
-    abertos_str = ""
-    for t in abertos[:8]:
-        abertos_str += (
-            f"\n- {t.get('city')} {t.get('market_date')} | "
-            f"Stake ${t.get('stake',0):.2f} | "
-            f"Model {t.get('model_prob',0)*100:.0f}% vs Mkt {t.get('market_price',0)*100:.0f}%"
-        )
-
+    trades_str = "".join(describe(t) + f" | {t['result']} US$ {t['pnl']:+.2f}"
+                         for t in fechados[-5:])
+    abertos_str = "".join(describe(t) for t in abertos[:8])
     validacao_str = ""
-    if fechados and any(t.get("model_prob") for t in fechados):
-        def _prob_lado(t):
-            p = t.get("model_prob", 0) or 0
-            return (1.0 - p) if str(t.get("side", "YES")).upper() == "NO" else p
-        brier_scores = [
-            (_prob_lado(t) - (1.0 if t.get("result") == "WIN" else 0))**2
-            for t in fechados if t.get("model_prob")
-        ]
-        if brier_scores:
-            brier_mean = round(sum(brier_scores) / len(brier_scores), 4)
-            validacao_str = f"\n- Brier Score médio: {brier_mean}"
+    if fechados:
+        from validacao import metricas_modelo
+        brier, _ = metricas_modelo(fechados)
+        if brier is not None:
+            validacao_str = f"\n- Brier Score médio {brier:.4f}"
 
     try:
         from config import (
@@ -224,25 +136,25 @@ def _build_context():
     return f"""SIMULAÇÃO METEOROLÓGICA SEM DINHEIRO REAL
 
 SITUACAO ATUAL:
-- Saldo simulado inclui operações antigas sem validação oficial, ${balance:.2f}
-- PnL simulado verificado após o corte, ${pnl:+.2f}
+- Capital disponível no teste, após reservas, ${balance:.2f}
+- PnL simulado verificado da estratégia atual, ${pnl:+.2f}
 - Win rate: {win_rate}% ({len(wins)}W/{len(fechados)-len(wins)}L)
 - Trades abertos: {len(abertos)} (exposição ${exposicao:.2f})
-- Encerradas com confirmação após o corte, {len(fechados)}{validacao_str}
+- Encerradas verificadas da estratégia atual, {len(fechados)}{validacao_str}
 
 TRADES ABERTOS:{abertos_str if abertos_str else ' Nenhum'}
 
 ÚLTIMOS TRADES FECHADOS:{trades_str if trades_str else ' Nenhum'}
 
-SOBRE O BOT (Weather Quant v5.1):
-- Usa Open-Meteo para forecast de temperatura máxima diária (22 cidades)
+SOBRE O BOT (Weather Quant v5.1, simulação em validação):
+- Usa previsões de máxima diária nas coordenadas das estações. Só a Polymarket determina o resultado.
 - Modelo Normal com sigma calibrado: D+1=4.0°C, D+2=4.5°C, D+3=5.0°C
 - Filtros ativos: prob >= {MIN_PROB_ABOVE_BELOW*100:.0f}%, zscore >= {MIN_TARGET_ZSCORE:.1f}, market_price >= {MIN_PRICE:.2f}
 - Kelly dinâmico: 50% base → 35% após 2 perdas → 25% após 3+ perdas
-- Cooldown: 3 losses = 4h, 5 losses = 12h (settlement continua)
+- Cooldown: 3 losses = 2h, 4 losses = 4h, 5 losses = 12h (settlement continua)
 - Cap ${MAX_POSITION:.0f} por trade, exposição máxima ${MAX_TOTAL_EXPOSURE:.0f}, máximo {MAX_OPEN_TRADES} abertos
 - Beijing e Hong Kong bloqueados (erro histórico > 5°C)
-- Confirmação intra-dia para mercados D+0/D+1
+- Triagem horária para máximas acima/abaixo no dia local atual
 - Settlement automático via scheduler horário
 - Saldo inicial: ${START_BALANCE:.0f}
 
@@ -306,6 +218,50 @@ _perguntar_grok   = _perguntar_groq  # alias para código antigo que ainda usa e
 # COMANDOS DO TELEGRAM
 # ──────────────────────────────────────────────────────────────
 
+def enviar_exemplos():
+    """Envia as prévias diretamente, sem registrar eventos ou reenfileirar mensagens."""
+    from trade_alerts import demo_messages, PAPER_EXECUTION_REQUIRED
+
+    if not PAPER_EXECUTION_REQUIRED or not destino_privado():
+        return
+    for i, message in enumerate(demo_messages(), start=1):
+        if i > 1:
+            time.sleep(1.2)
+        ok = enviar_mensagem(message)
+        logger.info("Telegram · exemplo %d/3 aceito=%s", i, ok)
+
+
+def enviar_abertas():
+    from config import PAPER_EXECUTION_REQUIRED
+    from dashboard import load_data
+    from open_positions import open_report
+
+    if not PAPER_EXECUTION_REQUIRED or not destino_privado():
+        return
+    data, warning = load_data()
+    if warning or not data or not isinstance(data.get("history"), list):
+        logger.warning("Telegram · relatório de abertas sem dados atualizados")
+        return
+    message = open_report(data["history"])
+    logger.info("Telegram · relatório de abertas aceito=%s", enviar_mensagem(message))
+
+
+def _previa_do_deploy():
+    """Pedido opcional limitado a uma revisão e aos primeiros minutos após a solicitação."""
+    request = os.environ.pop("TELEGRAM_DEMO_ONCE", "")
+    revision, _, rest = request.partition(":")
+    issued, _, report = rest.partition(":")
+    if not revision or revision != os.getenv("RENDER_GIT_COMMIT"):
+        return
+    if not (issued.isascii() and issued.isdigit() and len(issued) == 10):
+        return
+    if 0 <= time.time() - int(issued) < 240:
+        if report == "abertas":
+            enviar_abertas()
+        elif not report:
+            enviar_exemplos()
+
+
 def processar_comando(texto):
     cmd = texto.lower().strip()
 
@@ -323,6 +279,12 @@ def processar_comando(texto):
         except Exception as e:
             enviar_mensagem(f"Erro no settlement:\n<pre>{str(e)[:400]}</pre>")
 
+    elif cmd == "/abertas":
+        enviar_abertas()
+
+    elif cmd == "/exemplos":
+        enviar_exemplos()
+
     elif cmd == "/progresso":
         try:
             from bankroll import load_bankroll
@@ -337,27 +299,29 @@ def processar_comando(texto):
         try:
             from bankroll import load_bankroll
             data = load_bankroll()
-            saldo    = data.get("balance", 0)
+            capital  = paper_capital(data)
             history  = data.get("history", [])
             abertos  = [t for t in history if t.get("result") == "OPEN"]
-            fechados = [t for t in history if fechado_verificado(t)]
+            fechados = verified_trades(history)
             wins     = [t for t in fechados if t.get("result") == "WIN"]
             taxa     = round(len(wins)/len(fechados)*100,1) if fechados else 0
             pnl      = sum(t.get("pnl",0) for t in fechados)
             expo     = sum(t.get("stake",0) for t in abertos)
             emoji    = "🟢" if pnl >= 0 else "🔴"
 
-            det = "".join(
-                f"\n  • {t.get('city','?')} {t.get('market_date','?')} "
-                f"${t.get('stake',0):.2f} @ {t.get('model_prob',0)*100:.0f}%"
-                for t in abertos[:6]
-            )
+            det = ""
+            for t in abertos:
+                chance = (f"{prob_apostada(t):.1%}".replace(".", ",")
+                          if t.get("model_prob") is not None else "indisponível")
+                det += (f"\n  • {t.get('city','?')} {t.get('market_date','?')} "
+                        f"{t.get('side','YES')} US$ {t.get('stake',0):.2f} "
+                        f"· estimativa na entrada {chance}")
 
             enviar_mensagem(
                 f"<b>STATUS · SIMULAÇÃO</b>\n\n"
-                f"Saldo com histórico legado <b>${saldo:.2f}</b> | Exposição ${expo:.2f}\n"
+                f"Disponível no teste <b>US$ {capital['available']:.2f}</b> | Exposição US$ {expo:.2f}\n"
                 f"Abertos: {len(abertos)}{det}\n"
-                f"Verificados após o corte {len(fechados)} ({len(wins)}W/{len(fechados)-len(wins)}L)\n"
+                f"Verificados da estratégia atual {len(fechados)} ({len(wins)}W/{len(fechados)-len(wins)}L)\n"
                 + (f"Acertos {taxa}%\n{emoji} PnL verificado <b>${pnl:+.2f}</b>"
                    if fechados else "Ainda sem resultados verificados para medir o desempenho.")
             )
@@ -435,6 +399,8 @@ def processar_comando(texto):
     elif cmd == "/help":
         enviar_mensagem(
             "<b>⚡ WEATHER QUANT BOT — COMANDOS</b>\n\n"
+            "/abertas                 — Posições, cotações e cenários líquidos\n"
+            "/exemplos                — Ver abertura, lucro e prejuízo fictícios\n"
             "/progresso               — Primeiras 110 simulações verificadas\n"
             "/status                  — Saldo e trades abertos\n"
             "/health                  — Saúde operacional do loop\n"
@@ -489,6 +455,10 @@ def iniciar_listener():
                 time.sleep(3)
         else:
             logger.warning("Telegram · destino privado da amostra confirmado=False")
+        try:
+            _previa_do_deploy()
+        except Exception as exc:
+            logger.warning("Prévia do Telegram indisponível (%s)", type(exc).__name__)
         offset = -1
         logger.info("Listener Telegram iniciado...")
         while True:

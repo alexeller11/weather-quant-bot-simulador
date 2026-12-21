@@ -14,7 +14,7 @@ Cada ciclo percorre os mercados de temperatura, verifica as regras, calcula uma 
 | Registro | [bankroll.py](../bankroll.py), [decision_log.py](../decision_log.py), [github_sync.py](../github_sync.py) | Atualização protegida, motivos de recusa e persistência opcional. |
 | Resolução | [settlement.py](../settlement.py), [market_resolution.py](../market_resolution.py), [validacao.py](../validacao.py) | Confirmação do resultado e cálculo líquido. |
 | Relatórios | [dashboard.py](../dashboard.py), [analytics](../analytics), [weekly_report.py](../weekly_report.py) | Métricas, gráficos e relatórios. |
-| Telegram | [notificador.py](../notificador.py), [milestone_alert.py](../milestone_alert.py) | Conversa autorizada, comandos, envio e confirmação. |
+| Telegram | [notificador.py](../notificador.py), [milestone_alert.py](../milestone_alert.py), [trade_alerts.py](../trade_alerts.py), [open_positions.py](../open_positions.py) | Chat autorizado, avisos de abertura e fechamento, posições e meta das 110. |
 | Pesquisa | [simulate.py](../simulate.py), [strategy_audit.py](../strategy_audit.py), [reliquidar.py](../reliquidar.py) | Reanálise de uma cópia própria do histórico. Os arquivos privados de qualquer instalação ficam de fora. |
 
 O arquivo [real_execution.py](../real_execution.py) contém um diagnóstico e bloqueia a função de execução real. O painel consome os indicadores de `/api/stats`. O contador da versão em `strategy.milestone` mede contratos distintos ordenados pelo fechamento oficial registrado.
@@ -25,7 +25,7 @@ Execute na pasta de uma cópia de testes, com o ambiente virtual ativo e sem cre
 
 ```bash
 python -m unittest discover
-python -m unittest -v test_strategy test_milestone_alert
+python -m unittest -v test_strategy test_milestone_alert test_trade_alerts test_final_audit test_public_demo
 python demo.py
 ```
 
